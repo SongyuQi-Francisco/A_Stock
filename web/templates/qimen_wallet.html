@@ -1,0 +1,79 @@
+{% extends "base.html" %}
+{% block heading %}奇门钱包{% endblock %}
+{% block content %}
+<section class="mode-hero">
+  <div>
+    <div class="eyebrow">Qimen Wallet · local meter</div>
+    <h2>奇门钱包与流水</h2>
+    <p>{{ balance.boundary }}</p>
+    <p class="muted-line">这是本地使用量记录，不连接真实支付、订阅或后台充值系统。</p>
+  </div>
+  <div class="chip-row">
+    <a href="/qimen{% if data.selected_date %}?date={{ data.selected_date }}{% endif %}">起局</a>
+    <a href="/qimen/jobs{% if data.selected_date %}?date={{ data.selected_date }}{% endif %}">任务</a>
+    <a href="/api/qimen/billing">billing API</a>
+  </div>
+</section>
+
+<section class="summary-band">
+  <div class="metric">
+    <span>可用点数</span>
+    <strong>{{ balance.balance_points }}</strong>
+  </div>
+  <div class="metric">
+    <span>冻结点数</span>
+    <strong>{{ balance.frozen_points }}</strong>
+  </div>
+  <div class="metric">
+    <span>累计充值</span>
+    <strong>{{ balance.total_recharge_points }}</strong>
+  </div>
+  <div class="metric">
+    <span>累计消费</span>
+    <strong>{{ balance.total_spent_points }}</strong>
+  </div>
+</section>
+
+<section class="layout">
+  <div class="panel wide">
+    <div class="panel-head">
+      <h2>本地兑换</h2>
+      <span>QM- 开头</span>
+    </div>
+    <form class="qimen-form compact" method="post" action="/qimen/redeem">
+      {% if data.selected_date %}<input type="hidden" name="date" value="{{ data.selected_date }}">{% endif %}
+      <label for="qimen-code">兑换码</label>
+      <input id="qimen-code" name="code" placeholder="例如 QM-LOCAL-TEST">
+      <button type="submit">兑换</button>
+    </form>
+  </div>
+
+  <div class="panel wide">
+    <div class="panel-head">
+      <h2>流水</h2>
+      <span>{{ billing.total }}</span>
+    </div>
+    {% if billing["items"] %}
+    <div class="table-scroll">
+      <table class="qimen-table">
+        <thead><tr><th>时间</th><th>类型</th><th>点数</th><th>余额</th><th>冻结</th><th>备注</th></tr></thead>
+        <tbody>
+          {% for item in billing["items"] %}
+          <tr>
+            <td>{{ item.created_at }}</td>
+            <td>{{ item.change_type }}</td>
+            <td>{{ item.points }}</td>
+            <td>{{ item.balance_after }}</td>
+            <td>{{ item.frozen_after }}</td>
+            <td>{{ item.remark or "-" }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <p class="empty">还没有本地奇门流水。</p>
+    {% endif %}
+  </div>
+</section>
+{% endblock %}

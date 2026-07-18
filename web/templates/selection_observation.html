@@ -1,0 +1,180 @@
+{% extends "base.html" %}
+{% block heading %}选股观察{% endblock %}
+{% block content %}
+{% if not selection.exists %}
+<section class="notice">
+  <strong>选股观察面板还没有数据。</strong>
+  <span>缺少 <code>{{ selection.path }}</code>。</span>
+</section>
+{% else %}
+<section class="mode-hero selection-hero">
+  <div>
+    <div class="eyebrow">{{ selection.scope }}</div>
+    <h2>{{ selection.title }}</h2>
+    <p>{{ selection.summary }}</p>
+    <p class="muted-line">{{ selection.boundary }} · 数据时间：{{ selection.as_of }} · 文件更新：{{ selection.updated_at }}</p>
+  </div>
+  <a class="mode-cta" href="/api/selection-observation">查看 API</a>
+</section>
+
+<section class="summary-band">
+  <div class="metric">
+    <span>候选数量</span>
+    <strong>{{ selection.candidate_count }}</strong>
+  </div>
+  <div class="metric">
+    <span>最高综合分</span>
+    <strong>{{ selection.top_candidates[0].composite if selection.top_candidates else "-" }}</strong>
+  </div>
+  <div class="metric">
+    <span>第一观察</span>
+    <strong>{{ selection.top_candidates[0].name if selection.top_candidates else "-" }}</strong>
+  </div>
+  <div class="metric">
+    <span>当前总闸</span>
+    <strong>硬证据优先</strong>
+  </div>
+</section>
+
+<section class="layout">
+  <div class="panel wide">
+    <div class="panel-head">
+      <h2>四因子均分</h2>
+      <span>权重 {{ selection.weights.industry_prosperity }}/{{ selection.weights.fund_flow }}/{{ selection.weights.company_performance }}/{{ selection.weights.market_sentiment }}</span>
+    </div>
+    <div class="factor-grid">
+      {% for factor in selection.factor_definitions %}
+      {% set avg = selection.factor_averages.get(factor.key, 0) %}
+      <div class="factor-card">
+        <div class="factor-card-head">
+          <strong>{{ factor.label }}</strong>
+          <span>{{ avg }}</span>
+        </div>
+        <div class="score-track" aria-label="{{ factor.label }}均分">
+          <div class="score-fill" style="width: {{ avg }}%"></div>
+        </div>
+        <p>{{ factor.description }}</p>
+        <span>门槛：{{ factor.pass_threshold }} · {{ factor.upgrade_requirement }}</span>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+
+  <div class="panel wide">
+    <div class="panel-head">
+      <h2>关注池量化矩阵</h2>
+      <span>{{ selection.candidate_count }} 个标的</span>
+    </div>
+    <div class="table-scroll">
+      <table class="selection-matrix">
+        <thead>
+          <tr>
+            <th>标的</th>
+            <th>综合</th>
+            <th>四因子</th>
+            <th>状态</th>
+            <th>触发门</th>
+            <th>证据缺口</th>
+            <th>保护规则</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for item in selection.candidates %}
+          <tr>
+            <td>
+              <strong>{{ item.name }}</strong>
+              <div class="muted-line">{{ item.symbol }} · {{ item.bucket }}</div>
+              <div class="muted-line">{{ item.chain_node }}</div>
+            </td>
+            <td>
+              <div class="composite-score">{{ item.composite if item.composite is not none else "-" }}</div>
+              <span class="state-badge">{{ item.score_band.label }}</span>
+            </td>
+            <td>
+              <div class="mini-score-stack">
+                {% for factor in selection.factor_definitions %}
+                {% set score = item.scores.get(factor.key, 0) %}
+                <div class="mini-score-row">
+                  <span>{{ factor.short_label }}</span>
+                  <div class="score-track">
+                    <div class="score-fill" style="width: {{ score }}%"></div>
+                  </div>
+                  <strong>{{ score }}</strong>
+                </div>
+                {% endfor %}
+              </div>
+            </td>
+            <td>
+              <strong>{{ item.state }}</strong>
+              <div class="muted-line">{{ item.trade_state }}</div>
+            </td>
+            <td>{{ item.action_gate }}</td>
+            <td>
+              <ul class="compact-list">
+                {% for gap in item.gaps %}
+                <li>{{ gap }}</li>
+                {% endfor %}
+              </ul>
+            </td>
+            <td>
+              <ul class="compact-list">
+                {% for guardrail in item.guardrails %}
+                <li>{{ guardrail }}</li>
+                {% endfor %}
+              </ul>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="panel">
+    <div class="panel-head">
+      <h2>硬门槛</h2>
+      <span>{{ selection.hard_gates|length }} 条</span>
+    </div>
+    <div class="decision-list">
+      {% for gate in selection.hard_gates %}
+      <div>
+        <strong>{{ gate.label }}</strong>
+        <span>{{ gate.rule }}</span>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+
+  <div class="panel">
+    <div class="panel-head">
+      <h2>每日使用规则</h2>
+      <span>{{ selection.daily_use_rules|length }} 条</span>
+    </div>
+    <ol class="step-list">
+      {% for rule in selection.daily_use_rules %}
+      <li>{{ rule }}</li>
+      {% endfor %}
+    </ol>
+  </div>
+
+  <div class="panel wide">
+    <div class="panel-head">
+      <h2>来源锚点</h2>
+      <span>{{ selection.source_anchors|length }} 个</span>
+    </div>
+    <table>
+      <thead><tr><th>来源</th><th>路径</th><th>用于判断</th></tr></thead>
+      <tbody>
+        {% for source in selection.source_anchors %}
+        <tr>
+          <td>{{ source.title }}</td>
+          <td><code>{{ source.path_or_url }}</code></td>
+          <td>{{ source.key_finding }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endif %}
+{% endblock %}

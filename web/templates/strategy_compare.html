@@ -1,0 +1,138 @@
+{% extends "base.html" %}
+{% block heading %}跨策略实验页{% endblock %}
+{% block content %}
+<section class="mode-hero">
+  <div>
+    <div class="eyebrow">Strategy Compare Lab · local preview</div>
+    <h2>跨策略实验页</h2>
+    <p>面向不同 strategy_id 的最新版本对比、队列预算查看与盘后离线批处理入口。</p>
+    <p class="muted-line">{{ lab.boundary }}</p>
+  </div>
+  <div class="chip-row">
+    <a href="/strategy-backtest{% if data.selected_date %}?date={{ data.selected_date }}{% endif %}">backtest</a>
+    <a href="/api/backtest/compare-lab">compare lab API</a>
+    <a href="/api/backtest/schedule-policy">schedule</a>
+    <a href="/api/backtest/night-batch">night batch</a>
+    <a href="/api/strategies/?source_page=backtest">strategies</a>
+  </div>
+</section>
+
+<section class="summary-band">
+  <div class="metric">
+    <span>队列等待</span>
+    <strong>{{ lab.queue.queue_waiting }}</strong>
+  </div>
+  <div class="metric">
+    <span>最大并发</span>
+    <strong>{{ lab.queue.budget.max_concurrent_backtest }}</strong>
+  </div>
+  <div class="metric">
+    <span>队列预算</span>
+    <strong>{{ lab.queue.budget.queue_limit }}</strong>
+  </div>
+  <div class="metric">
+    <span>自动拒绝阈值</span>
+    <strong>{{ lab.queue.budget.auto_reject_threshold }}</strong>
+  </div>
+</section>
+
+<section class="layout">
+  <div class="panel wide">
+    <div class="panel-head">
+      <h2>跨 strategy_id 对比</h2>
+      <span>{{ lab.catalog.total }} 个</span>
+    </div>
+    <form class="strategy-compare-form" method="get" action="/strategy-compare">
+      {% if data.selected_date %}<input type="hidden" name="date" value="{{ data.selected_date }}">{% endif %}
+      <div class="strategy-picker">
+        {% for item in lab.catalog["items"] %}
+        <label>
+          <input type="checkbox" name="strategy_ids" value="{{ item.strategy_id }}" {{ "checked" if item.strategy_id in lab.selected_strategy_ids else "" }}>
+          <span>
+            <strong>{{ item.strategy_name }}</strong>
+            <em>{{ item.strategy_id }} · {{ item.strategy_type }} · {{ item.filters_count }} 条条件</em>
+          </span>
+        </label>
+        {% endfor %}
+      </div>
+      <button type="submit">开始对比</button>
+    </form>
+    {% if lab.comparison.winner %}
+    <div class="compare-summary">
+      <strong>{{ lab.comparison.summary }}</strong>
+      {% if lab.comparison.comparable == false %}
+      <span>当前策略样本区间不同，只适合作方向参考。</span>
+      {% endif %}
+    </div>
+    <div class="compare-card-grid">
+      {% for item in lab.comparison["items"] %}
+      <div class="compare-card">
+        <div class="card-row">
+          <strong>{{ item.strategy_name }}</strong>
+          <span class="state-badge">{{ "综合领先" if lab.comparison.winner.strategy_id == item.strategy_id else "参与对比" }}</span>
+        </div>
+        <div class="muted-line">{{ item.strategy_id }} · {{ item.strategy_type }} · {{ item.version_no }}</div>
+        <div class="mini-metrics">
+          <span>评分 {{ item.score }}</span>
+          <span>收益 {{ item.return if item.return is not none else "-" }}%</span>
+          <span>胜率 {{ item.win_rate if item.win_rate is not none else "-" }}%</span>
+          <span>回撤 {{ item.drawdown if item.drawdown is not none else "-" }}%</span>
+          <span>夏普 {{ item.sharpe_ratio if item.sharpe_ratio is not none else "-" }}</span>
+          <span>{{ item.quality_label or item.quality }}</span>
+        </div>
+        <div class="score-breakdown">
+          {% for part in item.score_breakdown %}
+          <span>{{ part.label }} {{ part.value }}</span>
+          {% endfor %}
+        </div>
+        {% if item.risk_flags %}
+        <ul class="risk-flag-list compact">
+          {% for flag in item.risk_flags %}
+          <li>{{ flag }}</li>
+          {% endfor %}
+        </ul>
+        {% endif %}
+      </div>
+      {% endfor %}
+    </div>
+    {% else %}
+    <p class="empty">{{ lab.comparison.summary }}</p>
+    {% endif %}
+    <p class="muted-line">{{ lab.comparison.boundary }}</p>
+  </div>
+
+  <div class="panel wide">
+    <div class="panel-head">
+      <h2>盘后批量离线评估</h2>
+      <span>{{ lab.batch.plan.task_count }} 个任务</span>
+    </div>
+    <form class="strategy-compare-form compact" method="post" action="/backtest/night-batch">
+      <input type="hidden" name="strategy_ids" value="{{ lab.selected_strategy_ids|join(',') }}">
+      <input type="hidden" name="dry_run" value="false">
+      <button type="submit">提交批量任务</button>
+      <a class="table-link" href="/api/backtest/night-batch">预演计划</a>
+    </form>
+    {% if lab.batch.plan.tasks %}
+    <div class="table-scroll">
+      <table class="backtest-table">
+        <thead><tr><th>任务</th><th>策略</th><th>优先级</th><th>状态</th><th>窗口</th></tr></thead>
+        <tbody>
+          {% for item in lab.batch.plan.tasks %}
+          <tr>
+            <td><a class="table-link" href="/strategy-backtest/task/{{ item.task_id }}{% if data.selected_date %}?date={{ data.selected_date }}{% endif %}">{{ item.task_id }}</a></td>
+            <td><strong>{{ item.strategy_name }}</strong><div class="muted-line">{{ item.strategy_id }}</div></td>
+            <td>{{ item.priority }}</td>
+            <td>{{ item.status }}</td>
+            <td>{{ item.scheduled_window }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <p class="empty">请选择策略后生成批量计划。</p>
+    {% endif %}
+    <p class="muted-line">{{ lab.batch.boundary }}</p>
+  </div>
+</section>
+{% endblock %}

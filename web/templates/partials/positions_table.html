@@ -1,0 +1,25 @@
+{% if data.positions %}
+{% if data.positions_latest_only %}
+<p class="muted-line">持仓快照：{{ data.positions_date or data.selected_date or "-" }}。{{ data.positions_boundary }}</p>
+{% endif %}
+<table>
+  <thead><tr><th>代码</th><th>名称</th><th>持仓</th><th>可用</th><th>成本</th><th>现价</th><th>市值</th><th>盈亏</th><th>标签</th><th>看盘</th></tr></thead>
+  <tbody>
+  {% for item in data.positions %}
+    <tr>
+      <td>{{ item.symbol }}</td><td>{{ item.name }}</td><td>{{ item.quantity or "-" }}</td><td>{{ item.available_quantity or "-" }}</td>
+      <td>{{ item.cost_price or "-" }}</td><td>{{ item.current_price or "-" }}</td><td>{{ item.market_value or "-" }}</td>
+      <td class="{{ 'gain' if item.pnl and item.pnl > 0 else 'loss' if item.pnl and item.pnl < 0 else '' }}">{{ item.pnl or "-" }}</td>
+      <td>{{ item.holding_type or "-" }}</td>
+      <td>
+        <a class="table-link" href="/stock-chart?symbol={{ item.symbol }}{% if data.positions_date %}&date={{ data.positions_date }}{% endif %}">图表</a>
+        <a class="table-link" href="/api/stock-quant-indicators?symbol={{ item.symbol }}{% if data.positions_date %}&date={{ data.positions_date }}{% endif %}">指标</a>
+        <a class="table-link" href="/api/quote-depth?symbol={{ item.symbol }}{% if data.positions_date %}&date={{ data.positions_date }}{% endif %}">盘口</a>
+      </td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% else %}
+<p class="empty">暂无持仓数据。</p>
+{% endif %}

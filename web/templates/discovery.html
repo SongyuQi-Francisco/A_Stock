@@ -1,0 +1,406 @@
+{% extends "base.html" %}
+{% block heading %}发现到交易闸门{% endblock %}
+{% block content %}
+{% if not data.db_exists %}
+<section class="notice">
+  <strong>数据库还没有初始化。</strong>
+  <span>运行 <code>python3 tools/a_stock_harness.py init-db</code> 后再刷新。</span>
+</section>
+{% else %}
+<section class="summary-band">
+  <div class="metric">
+    <span>交易日</span>
+    <strong>{{ data.selected_date or "-" }}</strong>
+  </div>
+  <div class="metric">
+    <span>信息线索</span>
+    <strong>{{ data.information_leads|length }}</strong>
+  </div>
+  <div class="metric">
+    <span>主动研究任务</span>
+    <strong>{{ data.research_tasks|length }}</strong>
+  </div>
+  <div class="metric">
+    <span>批准观察卡</span>
+    <strong>{{ data.entry_cards|selectattr("status", "equalto", "approved_observation")|list|length }}</strong>
+  </div>
+</section>
+
+<section class="layout single">
+  <div class="panel wide">
+    <div class="panel-head">
+      <h2>今日主动研究队列</h2>
+      {% if agenda %}
+      <span>{{ agenda.agenda_items|length }} / {{ agenda.candidate_count }} 个候选</span>
+      {% else %}
+      <span>-</span>
+      {% endif %}
+    </div>
+    {% if agenda_error %}
+    <div class="notice">
+      <strong>研究队列不可用</strong>
+      <span>{{ agenda_error }}</span>
+    </div>
+    {% elif agenda and agenda.agenda_items %}
+    <table>
+      <thead>
+        <tr>
+          <th>优先级</th><th>标的</th><th>来源</th><th>要回答的问题</th><th>必须找的证据</th><th>输出/影响</th>
+        </tr>
+      </thead>
+      <tbody>
+      {% for item in agenda.agenda_items %}
+        <tr>
+          <td>
+            {{ item.priority }}
+            <div class="muted-line">{{ item.agenda_id }}</div>
+            <a class="table-link" href="/research-packet?date={{ data.selected_date }}&agenda_id={{ item.agenda_id }}">证据包</a>
+          </td>
+          <td>
+            {{ item.symbol or "-" }} {{ item.name or "" }}
+            <div class="muted-line">{{ item.chain_node or "-" }}</div>
+            {% if item.existing_task_ids %}
+            <div class="muted-line">任务：{{ item.existing_task_ids|join(" / ") }}</div>
+            {% endif %}
+            {% if item.existing_card_ids %}
+            <div class="muted-line">卡片：{{ item.existing_card_ids|join(" / ") }}</div>
+            {% endif %}
+          </td>
+          <td>
+            {{ item.source }}
+            <div class="muted-line">{{ item.linked_ids|join(" / ") if item.linked_ids else "-" }}</div>
+          </td>
+          <td>{{ item.research_question }}</td>
+          <td>
+            {% for evidence in item.required_evidence %}
+            <div>{{ evidence }}</div>
+            {% endfor %}
+          </td>
+          <td>
+            <div>{{ item.output_target }}</div>
+            <div class="muted-line">{{ item.decision_impact }}</div>
+            <div class="muted-line">{{ item.next_decision }}</div>
+          </td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    {% if agenda.overflow_count %}
+    <p class="empty">另有 {{ agenda.overflow_count }} 个低优先级候选被折叠；今天先处理前三个。</p>
+    {% endif %}
+    {% else %}
+    <p class="empty">{{ agenda.default_action if agenda else "暂无研究队列。" }}</p>
+    {% endif %}
+  </div>
+
+  <div class="panel wide">
+    <div class="panel-head">
+      <h2>主动挖掘焦点</h2>
+      {% if agenda and agenda.selection_mining_focus %}
+      <span>{{ agenda.selection_mining_focus|length }} 个</span>
+      {% else %}
+      <span>-</span>
+      {% endif %}
+    </div>
+    {% if agenda and agenda.selection_mining_focus %}
+    <table>
+      <thead>
+        <tr>
+          <th>标的</th><th>状态</th><th>最弱项</th><th>下一条硬证据</th><th>缺口</th><th>路线</th>
+        </tr>
+      </thead>
+      <tbody>
+      {% for item in agenda.selection_mining_focus %}
+        <tr>
+          <td>
+            {{ item.symbol }} {{ item.name }}
+            <div class="muted-line">{{ item.chain_node or "-" }}</div>
+            <div class="muted-line">综合 {{ item.composite if item.composite is not none else "-" }}</div>
+            <a class="table-link" href="/research-packet?date={{ data.selected_date }}&symbol={{ item.symbol }}">证据包</a>
+          </td>
+          <td>
+            {{ item.state or "-" }}
+            <div class="muted-line">{{ item.trade_state or "-" }}</div>
+          </td>
+          <td>{{ item.weakest_factor or "-" }}</td>
+          <td>{{ item.action_gate or item.next_step }}</td>
+          <td>
+            {% for gap in item.gaps %}
+            <div>{{ gap }}</div>
+            {% endfor %}
+          </td>
+          <td>
+            {% for route in item.source_routes %}
+            <div>{{ route }}</div>
+            {% endfor %}
+          </td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+    <p class="empty">暂无主动挖掘焦点。没有硬证据目标时默认等待，不临时刷二手平台找买点。</p>
+    {% endif %}
+  </div>
+
+  <div class="panel wide">
+    <div class="panel-head">
+      <h2>来源雷达</h2>
+      {% if agenda and agenda.source_radar %}
+      <span>{{ agenda.source_radar.radar_state }} · fresh {{ agenda.source_radar.counts.fresh }} / stale {{ agenda.source_radar.counts.stale }} / missing {{ agenda.source_radar.counts.missing }}</span>
+      {% else %}
+      <span>-</span>
+      {% endif %}
+    </div>
+    {% if agenda and agenda.source_radar %}
+    <table>
+      <thead>
+        <tr>
+          <th>来源</th><th>状态</th><th>更新时间</th><th>用于挖什么</th><th>下一步</th>
+        </tr>
+      </thead>
+      <tbody>
+      {% for route in agenda.source_radar.routes %}
+        <tr>
+          <td>
+            {{ route.title }}
+            <div class="muted-line">{{ route.source_system }} · {{ route.source_id }}</div>
+            <div class="muted-line">{{ route.path }}</div>
+          </td>
+          <td>{{ route.status }}</td>
+          <td>{{ route.updated_at or "-" }}</td>
+          <td>{{ route.use_for }}</td>
+          <td>{{ route.next_action }}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    <p class="empty">{{ agenda.source_radar.rule }}</p>
+    {% else %}
+    <p class="empty">暂无来源雷达。</p>
+    {% endif %}
+  </div>
+
+  <div class="panel wide">
+    <div class="panel-head">
+      <h2>交易纪律试运行</h2>
+      <span>近 {{ data.discipline_metrics.window_size }} 个交易日</span>
+    </div>
+    <table>
+      <thead>
+        <tr>
+          <th>范围</th><th>买入</th><th>批准建仓卡</th><th>无卡买入</th><th>计划偏离</th><th>二手影响</th><th>情绪补偿</th><th>来源缺失</th><th>状态</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>当日</td>
+          <td>{{ data.discipline_metrics.selected_day.buy_trades }}</td>
+          <td>{{ data.discipline_metrics.selected_day.approved_entry_card_buys }}</td>
+          <td>{{ data.discipline_metrics.selected_day.no_card_violation_buys }}</td>
+          <td>{{ data.discipline_metrics.selected_day.plan_deviation_buys }}</td>
+          <td>{{ data.discipline_metrics.selected_day.secondary_influenced_buys }}</td>
+          <td>{{ data.discipline_metrics.selected_day.emotion_compensation_buys }}</td>
+          <td>{{ data.discipline_metrics.selected_day.missing_source_review_buys }}</td>
+          <td>{{ data.discipline_metrics.selected_day.gate_state }}</td>
+        </tr>
+        <tr>
+          <td>近7日</td>
+          <td>{{ data.discipline_metrics.rolling.buy_trades }}</td>
+          <td>{{ data.discipline_metrics.rolling.approved_entry_card_buys }}</td>
+          <td>{{ data.discipline_metrics.rolling.no_card_violation_buys }}</td>
+          <td>{{ data.discipline_metrics.rolling.plan_deviation_buys }}</td>
+          <td>{{ data.discipline_metrics.rolling.secondary_influenced_buys }}</td>
+          <td>{{ data.discipline_metrics.rolling.emotion_compensation_buys }}</td>
+          <td>{{ data.discipline_metrics.rolling.missing_source_review_buys }}</td>
+          <td>{{ data.discipline_metrics.rolling.gate_state }}</td>
+        </tr>
+      </tbody>
+    </table>
+    {% if data.discipline_metrics.rolling_days %}
+    <div class="spacer"></div>
+    <table>
+      <thead>
+        <tr><th>交易日</th><th>买入</th><th>无卡</th><th>二手/情绪/缺失</th><th>状态</th></tr>
+      </thead>
+      <tbody>
+      {% for item in data.discipline_metrics.rolling_days %}
+        <tr>
+          <td>{{ item.trading_day }}</td>
+          <td>{{ item.buy_trades }}</td>
+          <td>{{ item.no_card_violation_buys }}</td>
+          <td>{{ item.secondary_influenced_buys + item.emotion_compensation_buys + item.missing_source_review_buys }}</td>
+          <td>{{ item.gate_state }}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    {% endif %}
+  </div>
+
+  <div class="panel wide">
+    <div class="panel-head">
+      <h2>信息线索收件箱</h2>
+      <span>{{ data.information_leads|length }} 条</span>
+    </div>
+    {% if data.information_leads %}
+    <table>
+      <thead>
+        <tr>
+          <th>编号</th><th>来源</th><th>原始说法</th><th>验证问题</th><th>状态</th><th>下一步</th>
+        </tr>
+      </thead>
+      <tbody>
+      {% for item in data.information_leads %}
+        <tr>
+          <td>{{ item.lead_id }}</td>
+          <td>
+            {{ item.source_type or "-" }}
+            <div class="muted-line">{{ item.source_title or "-" }}</div>
+            <div class="muted-line">{{ item.source_quality or "-" }}</div>
+          </td>
+          <td>
+            {{ item.raw_claim or "-" }}
+            <div class="muted-line">{{ item.claimed_symbols_json|join(" / ") if item.claimed_symbols_json else "" }} {{ item.claimed_theme or "" }}</div>
+          </td>
+          <td>{{ item.verification_question or "-" }}</td>
+          <td>{{ item.verification_status or "-" }}</td>
+          <td>{{ item.next_step or "-" }}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+    <p class="empty">暂无线索。没有线索不等于要去找刺激交易，默认等待。</p>
+    {% endif %}
+  </div>
+
+  <div class="panel wide">
+    <div class="panel-head">
+      <h2>主动研究任务</h2>
+      <span>{{ data.research_tasks|length }} 条</span>
+    </div>
+    {% if data.research_tasks %}
+    <table>
+      <thead>
+        <tr>
+          <th>优先级</th><th>任务</th><th>要回答的问题</th><th>必须找的证据</th><th>来源路线</th><th>输出/决策</th>
+        </tr>
+      </thead>
+      <tbody>
+      {% for item in data.research_tasks %}
+        <tr>
+          <td>{{ item.priority or "-" }}</td>
+          <td>
+            {{ item.task_id }}
+            <div class="muted-line">{{ item.task_source or "-" }} · {{ item.linked_ids_json|join(" / ") if item.linked_ids_json else "-" }}</div>
+            <div class="muted-line">{{ item.symbols_json|join(" / ") if item.symbols_json else "" }} {{ item.chain_node or "" }}</div>
+          </td>
+          <td>{{ item.research_question or "-" }}</td>
+          <td>
+            {% if item.required_evidence_json %}
+              {% for evidence in item.required_evidence_json %}
+                <div>{{ evidence }}</div>
+              {% endfor %}
+            {% else %}-{% endif %}
+          </td>
+          <td>
+            {% if item.source_routes_json %}
+              {% for route in item.source_routes_json %}
+                <div>{{ route }}</div>
+              {% endfor %}
+            {% else %}-{% endif %}
+          </td>
+          <td>
+            <div>{{ item.output_target or "-" }}</div>
+            <div class="muted-line">{{ item.status or "-" }}：{{ item.next_decision or "-" }}</div>
+          </td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+    <p class="empty">暂无主动研究任务。没有任务时默认等待，不用临时找题材交易。</p>
+    {% endif %}
+  </div>
+
+  <div class="panel wide">
+    <div class="panel-head">
+      <h2>证据核验记录</h2>
+      <span>{{ data.evidence_reviews|length }} 条</span>
+    </div>
+    {% if data.evidence_reviews %}
+    <table>
+      <thead>
+        <tr>
+          <th>队列/证据</th><th>标的</th><th>状态</th><th>来源</th><th>关键发现</th><th>影响</th>
+        </tr>
+      </thead>
+      <tbody>
+      {% for item in data.evidence_reviews %}
+        <tr>
+          <td>
+            {{ item.agenda_id }} / {{ item.evidence_id }}
+            <div class="muted-line"><a class="table-link" href="/research-decision?date={{ data.selected_date }}&agenda_id={{ item.agenda_id }}">判定</a></div>
+          </td>
+          <td>{{ item.symbol }} {{ item.name }}</td>
+          <td>{{ item.status }}</td>
+          <td>
+            {{ item.source_title or "-" }}
+            <div class="muted-line">{{ item.source_path_or_url or "-" }}</div>
+            <div class="muted-line">{{ item.checked_at or "-" }}</div>
+          </td>
+          <td>{{ item.key_finding or "-" }}</td>
+          <td>{{ item.impact or "-" }}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+    <p class="empty">暂无证据核验记录。研究问题未核验前，不能升级建仓卡。</p>
+    {% endif %}
+  </div>
+
+  <div class="panel wide">
+    <div class="panel-head">
+      <h2>建仓卡</h2>
+      <span>{{ data.entry_cards|length }} 张</span>
+    </div>
+    {% if data.entry_cards %}
+    <table>
+      <thead>
+        <tr>
+          <th>卡片</th><th>标的</th><th>状态</th><th>核心论点</th><th>仓位预算</th><th>失效/禁止</th>
+        </tr>
+      </thead>
+      <tbody>
+      {% for item in data.entry_cards %}
+        <tr>
+          <td>
+            {{ item.card_id }}
+            <div class="muted-line">线索：{{ item.source_lead_ids_json|join(" / ") if item.source_lead_ids_json else "-" }}</div>
+          </td>
+          <td>{{ item.symbol }} {{ item.name }}</td>
+          <td>{{ item.status or "-" }}</td>
+          <td>
+            {{ item.thesis or "-" }}
+            {% if item.fields_json and item.fields_json.fund_or_index_alternative %}
+            <div class="muted-line">替代比较：{{ item.fields_json.fund_or_index_alternative }}</div>
+            {% endif %}
+          </td>
+          <td>{{ item.position_budget or "-" }}</td>
+          <td>
+            <div><strong>失效</strong>：{{ item.invalidation or "-" }}</div>
+            <div class="muted-line"><strong>禁止</strong>：{{ item.forbidden_conditions or "-" }}</div>
+          </td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+    <p class="empty">暂无建仓卡。没有 approved_observation 卡时，不允许新增买入观察。</p>
+    {% endif %}
+  </div>
+</section>
+{% endif %}
+{% endblock %}

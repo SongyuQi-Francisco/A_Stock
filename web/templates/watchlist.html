@@ -1,0 +1,624 @@
+{% extends "base.html" %}
+{% block heading %}自选观察{% endblock %}
+{% block content %}
+{% if not watchlist.db_exists %}
+<section class="notice">
+  <strong>数据库还没有初始化。</strong>
+  <span>运行 <code>python3 tools/a_stock_harness.py init-db</code> 后再添加自选。</span>
+</section>
+{% else %}
+<section class="mode-hero watchlist-hero">
+  <div>
+    <div class="eyebrow">Watchlist · Local</div>
+    <h2>自选是观察队列，不是买入列表</h2>
+    <p>{{ watchlist.boundary }}</p>
+  </div>
+  <div class="hero-actions">
+    <a class="mode-cta" href="/api/watchlist">查看 API</a>
+    {% if watchlist["items"] %}
+    <a class="mode-cta secondary" href="{{ watchlist.quote_consensus_url }}">刷新行情共识</a>
+    <a class="mode-cta secondary" href="{{ watchlist.batch_quote_consensus_url }}">批量共识 API</a>
+    <a class="mode-cta secondary" href="{{ watchlist.batch_quote_depth_url }}">批量盘口 API</a>
+    {% endif %}
+  </div>
+</section>
+
+{% set qc_readable = watchlist.quote_consensus.readable_summary %}
+{% set depth_readable = watchlist.quote_depth.readable_summary %}
+<section class="summary-band">
+  <div class="metric">
+    <span>自选标的</span>
+    <strong>{{ watchlist["items"]|length }}</strong>
+  </div>
+  <div class="metric">
+    <span>分组</span>
+    <strong>{{ watchlist["groups"]|length }}</strong>
+  </div>
+  <div class="metric">
+    <span>当前筛选</span>
+    <strong>{{ form.group_label or "全部" }}</strong>
+  </div>
+  <div class="metric">
+    <span>交易边界</span>
+    <strong>证据闸门</strong>
+  </div>
+  <div class="metric">
+    <span>行情共识</span>
+    <strong>{{ qc_readable.state_label }}</strong>
+  </div>
+  <div class="metric">
+    <span>盘口观察</span>
+    <strong>{{ depth_readable.state_label }}</strong>
+  </div>
+</section>
+
+{% if watchlist["items"] %}
+<section
+  class="panel wide watchlist-auto-refresh-panel market-auto-refresh-panel"
+  data-watchlist-auto-refresh="{{ 'enabled' if watchlist.auto_refresh.enabled else 'disabled' }}"
+  data-refresh-seconds="{{ watchlist.auto_refresh.seconds }}"
+  data-refresh-url="{{ watchlist.auto_refresh.refresh_url }}"
+>
+  <div class="panel-head">
+    <h2>自选轮询观察</h2>
+    <span>{{ watchlist.auto_refresh.state_label }}</span>
+  </div>
+  <div class="market-auto-refresh-grid">
+    <article>
+      <span>刷新内容</span>
+      <strong>{{ watchlist.auto_refresh.refresh_scope }}</strong>
+      <em>只重复打开当前自选分组和行情共识。</em>
+    </article>
+    <article>
+      <span>刷新间隔</span>
+      <strong>{{ watchlist.auto_refresh.seconds }} 秒</strong>
+      <em>{% if watchlist.auto_refresh.enabled %}<span data-refresh-countdown>{{ watchlist.auto_refresh.seconds }}</span> 秒后刷新{% else %}默认关闭，需手动开启{% endif %}</em>
+    </article>
+    <article>
+      <span>交易边界</span>
+      <strong>不生成交易许可</strong>
+      <em>{{ watchlist.auto_refresh.next_gate }}</em>
+    </article>
+  </div>
+  <div class="quote-consensus-actions">
+    {% if watchlist.auto_refresh.enabled %}
+    <a href="{{ watchlist.auto_refresh.disable_url }}">关闭轮询</a>
+    {% else %}
+    <a href="{{ watchlist.auto_refresh.enable_url }}">开启轮询</a>
+    {% endif %}
+    {% for item in watchlist.auto_refresh.intervals %}
+    <a class="{{ 'active' if item.active else '' }}" href="{{ item.url }}">{{ item.label }}</a>
+    {% endfor %}
+    <a href="/pre-trade-check{% if data.selected_date %}?date={{ data.selected_date }}{% endif %}">交易前检查</a>
+  </div>
+  <p class="muted-line">{{ watchlist.auto_refresh.boundary }}</p>
+</section>
+
+<section
+  class="panel wide watchlist-live-stream-panel market-live-stream-panel"
+  data-watchlist-live-stream="{{ 'enabled' if watchlist.live_stream.enabled else 'disabled' }}"
+  data-stream-url="{{ watchlist.live_stream.stream_url }}"
+>
+  {% set stream_state = watchlist.live_stream.panel_state %}
+  <div class="panel-head">
+    <h2>自选推送观察</h2>
+    <span data-watchlist-stream-state>{{ stream_state.state_label }}</span>
+  </div>
+  <div class="market-auto-refresh-grid">
+    <article>
+      <span>推送内容</span>
+      <strong>{{ watchlist.live_stream.refresh_scope }}</strong>
+      <em>只发送自选摘要、行情共识和行动卡。</em>
+    </article>
+    <article>
+      <span>最新事件</span>
+      <strong data-watchlist-stream-event>{{ stream_state.event_label }}</strong>
+      <em data-watchlist-stream-updated>{{ stream_state.updated_label }}</em>
+    </article>
+    <article>
+      <span>交易边界</span>
+      <strong>不生成交易许可</strong>
+      <em>{{ watchlist.live_stream.next_gate }}</em>
+    </article>
+  </div>
+  <div class="market-stream-event-box" data-watchlist-stream-detail>
+    {{ stream_state.detail }}
+  </div>
+  <div class="quote-consensus-actions">
+    {% if watchlist.live_stream.enabled %}
+    <a href="{{ watchlist.live_stream.disable_url }}">关闭推送</a>
+    {% else %}
+    <a href="{{ watchlist.live_stream.enable_url }}">开启本地推送</a>
+    <a href="{{ watchlist.live_stream.enable_external_url }}">开启含独立报价</a>
+    {% endif %}
+    <a href="{{ watchlist.live_stream.api_url }}">推送 API</a>
+    <a href="/pre-trade-check{% if data.selected_date %}?date={{ data.selected_date }}{% endif %}">交易前检查</a>
+  </div>
+  <p class="muted-line">{{ watchlist.live_stream.boundary }}</p>
+</section>
+
+<section class="panel wide quote-consensus-panel">
+  <div class="panel-head">
+    <h2>自选观察队列健康</h2>
+    <span class="state-badge status-{{ qc_readable.state_class }}">{{ qc_readable.state_label }}</span>
+  </div>
+  <p class="muted-line">{{ qc_readable.conclusion }}</p>
+  <div class="quote-consensus-actions">
+    <a href="{{ watchlist.quote_consensus_url }}">刷新页面共识</a>
+    <a href="{{ watchlist.batch_quote_consensus_url }}">批量共识 API</a>
+    <a href="{{ watchlist.batch_quote_consensus_local_url }}">本地快照 API</a>
+  </div>
+  <div class="watchlist-health-grid">
+    {% for item in qc_readable.metrics %}
+    <article class="status-{{ item.tone }}">
+      <span>{{ item.label }}</span>
+      <strong>{{ item.value }}</strong>
+      <em>{{ item.note }}</em>
+    </article>
+    {% endfor %}
+  </div>
+  <div class="watchlist-source-grid">
+    {% for item in qc_readable.source_checks %}
+    <article class="status-{{ item.tone }}">
+      <span>{{ item.label }}</span>
+      <strong>{{ item.value }}</strong>
+      <em>{{ item.note }}</em>
+    </article>
+    {% endfor %}
+  </div>
+  <div class="watchlist-health-next">
+    <strong>{{ qc_readable.trade_permission_label }}</strong>
+    <ul>
+      {% for item in qc_readable.next_steps %}
+      <li>{{ item }}</li>
+      {% endfor %}
+    </ul>
+  </div>
+  {% if not watchlist.quote_consensus.requested %}
+  <div class="chip-row">
+    <a href="{{ watchlist.quote_consensus_url }}">刷新行情共识</a>
+    <a href="{{ watchlist.quote_consensus_local_url }}">只看本地快照状态</a>
+  </div>
+  {% endif %}
+  <p class="muted-line">{{ watchlist.quote_consensus.boundary }}</p>
+</section>
+
+<section class="panel wide quote-consensus-panel watchlist-depth-panel">
+  <div class="panel-head">
+    <h2>自选盘口/报价深度观察</h2>
+    <span class="state-badge status-{{ depth_readable.state_class }}">{{ depth_readable.state_label }}</span>
+  </div>
+  <p class="muted-line">{{ depth_readable.conclusion }}</p>
+  <div class="quote-consensus-actions">
+    <a href="{{ watchlist.batch_quote_depth_url }}">批量盘口 API</a>
+    <a href="/pre-trade-check{% if data.selected_date %}?date={{ data.selected_date }}{% endif %}">交易前检查</a>
+  </div>
+  <div class="watchlist-health-grid">
+    {% for item in depth_readable.metrics %}
+    <article class="status-{{ item.tone }}">
+      <span>{{ item.label }}</span>
+      <strong>{{ item.value }}</strong>
+      <em>{{ item.note }}</em>
+    </article>
+    {% endfor %}
+  </div>
+  <div class="watchlist-source-grid">
+    {% for item in depth_readable.source_checks %}
+    <article class="status-{{ item.tone }}">
+      <span>{{ item.label }}</span>
+      <strong>{{ item.value }}</strong>
+      <em>{{ item.note }}</em>
+    </article>
+    {% endfor %}
+  </div>
+  {% if watchlist.quote_depth["items"] %}
+  <div class="watchlist-depth-grid">
+    {% for item in watchlist.quote_depth["items"][:6] %}
+    <article class="watchlist-depth-card status-{{ item.state_class }}">
+      <div>
+        <strong>{{ item.symbol }} {{ item.name or "" }}</strong>
+        <span>{{ item.group_name }} · {{ item.depth_state_label }}</span>
+      </div>
+      <dl>
+        <div><dt>报价</dt><dd>{{ item.price if item.price is not none else "-" }}</dd></div>
+        <div><dt>买卖价差</dt><dd>{{ item.spread if item.spread is not none else "-" }}{% if item.spread_pct is not none %} · {{ item.spread_pct }}%{% endif %}</dd></div>
+        <div><dt>档位</dt><dd>{{ item.bid_count }}/{{ item.ask_count }}</dd></div>
+      </dl>
+      <p>{{ item.note }}</p>
+      <a class="table-link" href="{{ item.links.quote_depth }}">查看单票盘口</a>
+    </article>
+    {% endfor %}
+  </div>
+  {% endif %}
+  <div class="watchlist-health-next">
+    <strong>{{ depth_readable.trade_permission_label }}</strong>
+    <ul>
+      {% for item in depth_readable.next_steps %}
+      <li>{{ item }}</li>
+      {% endfor %}
+    </ul>
+  </div>
+  <p class="muted-line">{{ watchlist.quote_depth.boundary }}</p>
+</section>
+{% endif %}
+
+{% if watchlist["items"] %}
+<section class="panel wide watchlist-next-actions-panel">
+  <div class="panel-head">
+    <h2>自选下一步</h2>
+    <span>行动卡只导向核验，不生成买入许可</span>
+  </div>
+  <div class="watchlist-action-card-grid">
+    {% for item in watchlist["items"] %}
+    <article class="watchlist-action-card">
+      <div class="watchlist-action-head">
+        <div>
+          <strong>{{ item.symbol }} {{ item.name or "" }}</strong>
+          <span>{{ item.group_name }} · {{ item.watch_status_label }} · {{ item.evidence_state_label }}</span>
+        </div>
+        <em>{{ item.quote_summary.risk_state_label }}</em>
+      </div>
+      <div class="watchlist-action-step-grid">
+        {% for card in item.action_cards %}
+        <a class="status-{{ card.tone }}" href="{{ card.href }}">
+          <span>{{ card.label }}</span>
+          <strong>{{ card.state_label }}</strong>
+          <em>{{ card.detail }}</em>
+          <small>{{ card.cta }}</small>
+        </a>
+        {% endfor %}
+      </div>
+      <p class="muted-line">{{ item.quote_summary.trade_gate_hint }}</p>
+    </article>
+    {% endfor %}
+  </div>
+</section>
+{% endif %}
+
+{% if watchlist_suggestions.exists %}
+<section class="panel wide watchlist-suggestions-panel">
+  <div class="panel-head">
+    <h2>候选加入观察</h2>
+    <span>{{ watchlist_suggestions.strategy or "最新策略挖掘" }} · {{ watchlist_suggestions.suggestion_count }} 个可加入</span>
+  </div>
+  <p class="muted-line">{{ watchlist_suggestions.boundary }}</p>
+  {% if watchlist_suggestions["items"] %}
+  <div class="watchlist-suggestion-grid">
+    {% for item in watchlist_suggestions["items"] %}
+    <article class="watchlist-suggestion-card">
+      <div class="suggestion-head">
+        <div>
+          <strong>{{ item.symbol }} {{ item.name }}</strong>
+          <span>{{ item.industry or "策略候选" }}</span>
+        </div>
+        <em>{{ item.score_band.label if item.score_band else "策略候选" }}{% if item.score is not none %} · {{ item.score }}{% endif %}</em>
+      </div>
+      <div class="suggestion-metrics">
+        <span>涨跌幅 {{ item.pct_change if item.pct_change is not none else "-" }}{% if item.pct_change is not none %}%{% endif %}</span>
+        <span>成交额 {{ item.amount if item.amount is not none else "-" }}</span>
+        <span>{{ "行情达标" if item.market_data_trade_grade else "行情待核" }}</span>
+      </div>
+      {% if item.positive_signals %}
+      <p>{{ item.positive_signals[:2]|join("；") }}</p>
+      {% endif %}
+      {% if item.gaps %}
+      <div class="suggestion-gap">待补证据：{{ item.gaps[:2]|join("；") }}</div>
+      {% endif %}
+      <div class="suggestion-actions">
+        <form method="post" action="/watchlist/add">
+          {% if data.selected_date %}
+          <input type="hidden" name="date" value="{{ data.selected_date }}">
+          {% endif %}
+          <input type="hidden" name="symbol" value="{{ item.symbol }}">
+          <input type="hidden" name="name" value="{{ item.name }}">
+          <input type="hidden" name="group" value="{{ watchlist_suggestions.group }}">
+          <input type="hidden" name="source" value="strategy_mining_latest">
+          <input type="hidden" name="watch_status" value="watching">
+          <input type="hidden" name="evidence_state" value="{{ item.add_payload.evidence_state }}">
+          <input type="hidden" name="thesis" value="{{ item.add_payload.thesis }}">
+          <button type="submit">加入观察</button>
+        </form>
+        <a class="table-link" href="/screener?source_pool=strategy_mining_latest{% if data.selected_date %}&date={{ data.selected_date }}{% endif %}">看筛选</a>
+        <a class="table-link" href="{{ item.links.stock_chart }}{% if data.selected_date %}&date={{ data.selected_date }}{% endif %}">看图表</a>
+      </div>
+      <div class="muted-line">直接买入资格：{{ "是" if item.direct_order_eligible else "否，必须过建仓卡和交易前检查" }}</div>
+    </article>
+    {% endfor %}
+  </div>
+  {% else %}
+  <p class="empty">最新策略挖掘候选已全部在自选观察里，暂时没有新的可加入标的。</p>
+  {% endif %}
+</section>
+{% endif %}
+
+{% if watch_chart %}
+<section class="panel wide watchlist-inline-chart">
+  <div class="panel-head">
+    <h2>自选日线</h2>
+    <span>{{ watch_chart.symbol }} {{ watch_chart.name or "" }}</span>
+  </div>
+  <form class="check-form chart-toolbar" method="get" action="/watchlist">
+    {% if data.selected_date %}
+    <input type="hidden" name="date" value="{{ data.selected_date }}">
+    {% endif %}
+    {% if form.group %}
+    <input type="hidden" name="group" value="{{ form.group }}">
+    {% endif %}
+    <label for="watch-chart-symbol">标的</label>
+    <select id="watch-chart-symbol" name="chart_symbol">
+      {% for item in watchlist["items"] %}
+      <option value="{{ item.symbol }}" {{ "selected" if item.symbol == watch_chart.symbol else "" }}>{{ item.symbol }} {{ item.name or "" }}</option>
+      {% endfor %}
+    </select>
+    <label for="watch-chart-start">开始</label>
+    <input id="watch-chart-start" name="chart_start" type="date" value="{{ form.chart_start }}">
+    <label for="watch-chart-end">结束</label>
+    <input id="watch-chart-end" name="chart_end" type="date" value="{{ form.chart_end }}">
+    <label for="watch-chart-autype">复权</label>
+    <select id="watch-chart-autype" name="chart_autype">
+      <option value="qfq" {{ "selected" if watch_chart.range.autype == "qfq" else "" }}>前复权(qfq)</option>
+      <option value="hfq" {{ "selected" if watch_chart.range.autype == "hfq" else "" }}>后复权(hfq)</option>
+      <option value="none" {{ "selected" if watch_chart.range.autype == "none" else "" }}>不复权(none)</option>
+    </select>
+    <label for="watch-chart-limit">样本</label>
+    <input id="watch-chart-limit" name="chart_limit" type="number" min="10" max="520" value="{{ form.chart_limit }}">
+    <button type="submit">刷新图表</button>
+  </form>
+  <div class="chip-row chart-range-links">
+    {% if watch_chart.range.can_load_more %}
+    <a href="/watchlist?chart_symbol={{ watch_chart.symbol }}&chart_limit={{ watch_chart.range.load_more_limit }}&chart_autype={{ watch_chart.range.autype }}{% if form.chart_start %}&chart_start={{ form.chart_start }}{% endif %}{% if form.chart_end %}&chart_end={{ form.chart_end }}{% endif %}{% if form.group %}&group={{ form.group }}{% endif %}{% if data.selected_date %}&date={{ data.selected_date }}{% endif %}">加载更多历史</a>
+    {% endif %}
+    <a href="/stock-chart?symbol={{ watch_chart.symbol }}&limit={{ form.chart_limit }}&autype={{ watch_chart.range.autype }}{% if form.chart_start %}&start={{ form.chart_start }}{% endif %}{% if form.chart_end %}&end={{ form.chart_end }}{% endif %}{% if data.selected_date %}&date={{ data.selected_date }}{% endif %}">打开完整图表</a>
+    <a href="/api/stock-chart?symbol={{ watch_chart.symbol }}&limit={{ form.chart_limit }}&autype={{ watch_chart.range.autype }}{% if data.selected_date %}&date={{ data.selected_date }}{% endif %}">chart API</a>
+    <span>{{ watch_chart.range.autype_label }} · {{ watch_chart.range.displayed_points }}/{{ watch_chart.range.filtered_points }} 条</span>
+  </div>
+  {% if watch_chart.price_chart.empty %}
+  <p class="empty">暂无该自选标的的本地日线快照。</p>
+  {% else %}
+  <div class="chart-canvas compact-chart">
+    <svg viewBox="0 0 {{ watch_chart.price_chart.width }} {{ watch_chart.price_chart.height }}" role="img" aria-label="自选本地日线">
+      <rect class="chart-bg" x="0" y="0" width="{{ watch_chart.price_chart.width }}" height="{{ watch_chart.price_chart.height }}"></rect>
+      <line class="chart-grid" x1="28" y1="28" x2="732" y2="28"></line>
+      <line class="chart-grid" x1="28" y1="150" x2="732" y2="150"></line>
+      <line class="chart-grid" x1="28" y1="272" x2="732" y2="272"></line>
+      <polyline class="price-line" points="{{ watch_chart.price_chart.close_path }}"></polyline>
+      {% for ma in watch_chart.price_chart.ma_paths %}
+      {% if ma.available %}
+      <polyline class="ma-line {{ ma.key }}" points="{{ ma.path }}"></polyline>
+      {% endif %}
+      {% endfor %}
+      {% for marker in watch_chart.price_chart.markers %}
+      <circle class="price-marker" cx="{{ marker.x }}" cy="{{ marker.y }}" r="3">
+        <title>{{ marker.date }} close {{ marker.close }}</title>
+      </circle>
+      {% endfor %}
+      <text class="chart-label top" x="36" y="22">{{ watch_chart.price_chart.max }}</text>
+      <text class="chart-label bottom" x="36" y="292">{{ watch_chart.price_chart.min }}</text>
+    </svg>
+  </div>
+  <div class="chart-legend">
+    <span class="legend-dot close"></span><span>Close</span>
+    <span class="legend-dot ma5"></span><span>MA5</span>
+    <span class="legend-dot ma20"></span><span>MA20</span>
+    <span class="legend-dot ma60"></span><span>MA60</span>
+  </div>
+  {% endif %}
+  <p class="muted-line">{{ watch_chart.range.boundary }}</p>
+  <p class="muted-line">自选页图表只用于观察和证据排队；买卖动作仍必须进入建仓卡与 pre-trade-check。</p>
+</section>
+{% endif %}
+
+<section class="layout">
+  <div class="panel wide">
+    <div class="panel-head">
+      <h2>添加观察</h2>
+      <span>只写入 watchlist</span>
+    </div>
+    <form class="watchlist-form" method="post" action="/watchlist/add">
+      {% if data.selected_date %}
+      <input type="hidden" name="date" value="{{ data.selected_date }}">
+      {% endif %}
+      <label for="wl-symbol">代码</label>
+      <input id="wl-symbol" name="symbol" placeholder="603019 或 603019.SH" required>
+      <label for="wl-name">名称</label>
+      <input id="wl-name" name="name" placeholder="中科曙光">
+      <label for="wl-group">分组</label>
+      <input id="wl-group" name="group" value="{{ form.group_label or '默认观察' }}">
+      <label for="wl-evidence">证据</label>
+      <select id="wl-evidence" name="evidence_state">
+        <option value="unverified">未核验</option>
+        <option value="route_limited">路线受限</option>
+        <option value="confirmed">已确认</option>
+        <option value="contradicted">已证伪</option>
+      </select>
+      <label for="wl-thesis">逻辑</label>
+      <input id="wl-thesis" name="thesis" placeholder="为什么进入观察，而不是为什么可以买">
+      <button type="submit">添加</button>
+    </form>
+  </div>
+
+  <div class="panel wide">
+    <div class="panel-head">
+      <h2>分组</h2>
+      <span>{{ watchlist["groups"]|length }} 个</span>
+    </div>
+    <div class="chip-row">
+      <a href="/watchlist{{ '?date=' ~ data.selected_date if data.selected_date else '' }}">全部</a>
+      <a href="/watchlist?group=__none__{{ '&date=' ~ data.selected_date if data.selected_date else '' }}">未分组 · {{ watchlist["counts"].get("未分组", 0) }}</a>
+      {% for group in watchlist["groups"] %}
+      {% if group.group_name != "未分组" %}
+      {% set count = watchlist["counts"].get(group.group_name, 0) %}
+      <a href="/watchlist?group={{ group.group_name }}{{ '&date=' ~ data.selected_date if data.selected_date else '' }}">{{ group.group_name }} · {{ count }}</a>
+      {% endif %}
+      {% endfor %}
+    </div>
+    <form class="watchlist-form" method="post" action="/watchlist/groups/add">
+      {% if data.selected_date %}
+      <input type="hidden" name="date" value="{{ data.selected_date }}">
+      {% endif %}
+      <label for="wl-new-group">新分组</label>
+      <input id="wl-new-group" name="group" placeholder="例如：AI PCB观察">
+      <button type="submit">新建分组</button>
+    </form>
+    <form class="watchlist-form" method="post" action="/watchlist/groups/remove">
+      {% if data.selected_date %}
+      <input type="hidden" name="date" value="{{ data.selected_date }}">
+      {% endif %}
+      <label for="wl-delete-group">删除分组</label>
+      <select id="wl-delete-group" name="group">
+        {% for group in watchlist["groups"] %}
+        {% if group.group_name != "未分组" %}
+        <option value="{{ group.group_name }}">{{ group.group_name }}</option>
+        {% endif %}
+        {% endfor %}
+      </select>
+      <button type="submit">删除分组</button>
+    </form>
+    <p class="muted-line">删除分组后，原分组内标的转入未分组；自选仍只是观察队列，不生成买卖许可。</p>
+  </div>
+
+  <div class="panel wide">
+    <div class="panel-head">
+      <h2>观察矩阵</h2>
+      <span>{{ watchlist["items"]|length }} 个标的</span>
+    </div>
+    {% if watchlist["items"] %}
+    <div class="table-scroll">
+      <table class="watchlist-table">
+        <thead>
+          <tr>
+            <th>标的</th>
+            <th>分组/状态</th>
+            <th>观察逻辑</th>
+            <th>最新价</th>
+            <th>涨跌额</th>
+            <th>涨跌幅</th>
+            <th>成交额</th>
+            <th>行情共识</th>
+            <th>持仓快照</th>
+            <th>建仓卡</th>
+            <th>当日计划</th>
+            <th>研究任务</th>
+            <th>行情联动</th>
+            <th>队列操作</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for item in watchlist["items"] %}
+          {% set snap = item.snapshot %}
+          {% set qs = item.quote_summary %}
+          {% set qc = watchlist.quote_consensus.by_symbol.get(item.symbol) if watchlist.quote_consensus.by_symbol else none %}
+          <tr>
+            <td>
+              <strong>{{ item.symbol }} {{ item.name or "" }}</strong>
+              <div class="muted-line">来源：{{ item.source or "manual" }}</div>
+            </td>
+            <td>
+              <strong>{{ item.group_name }}</strong>
+              <div class="muted-line">{{ item.watch_status_label }} · {{ item.evidence_state_label }}</div>
+            </td>
+            <td>{{ item.thesis or "-" }}</td>
+            <td>{{ qs.latest_price if qs.latest_price is not none else "-" }}</td>
+            <td class="{{ 'gain' if qs.price_change and qs.price_change > 0 else 'loss' if qs.price_change and qs.price_change < 0 else '' }}">{{ qs.price_change if qs.price_change is not none else "-" }}</td>
+            <td class="{{ 'gain' if qs.pct_change and qs.pct_change > 0 else 'loss' if qs.pct_change and qs.pct_change < 0 else '' }}">
+              {{ qs.pct_change if qs.pct_change is not none else "-" }}{% if qs.pct_change is not none %}%{% endif %}
+            </td>
+            <td>
+              {{ qs.amount if qs.amount is not none else "-" }}
+              {% if qs.amount_source == "position_market_value" %}
+              <div class="muted-line">持仓市值近似</div>
+              {% endif %}
+            </td>
+            <td>
+              {% if qc %}
+              <strong>{{ qc.status_label }}</strong>
+              <div class="muted-line">{{ qc.provider_summary }} · {{ qc.freshness_label }}</div>
+              <div class="muted-line">共识价 {{ qc.consensus_price if qc.consensus_price is not none else "-" }}</div>
+              {% elif watchlist.quote_consensus.requested %}
+              <strong>缺少独立源</strong>
+              <div class="muted-line">只保留本地快照观察</div>
+              {% else %}
+              <strong>未刷新</strong>
+              <div class="muted-line"><a class="table-link" href="{{ watchlist.quote_consensus_url }}">刷新</a></div>
+              {% endif %}
+            </td>
+            <td>
+              {% if snap.position %}
+              {{ snap.position.quantity or "-" }} 股 · 可用 {{ snap.position.available_quantity or "-" }}
+              <div class="muted-line">现价 {{ snap.position.current_price or "-" }} · 盈亏 {{ snap.position.pnl or "-" }}</div>
+              {% else %}
+              <span class="muted-line">无持仓</span>
+              {% endif %}
+              <div class="muted-line">风险：{{ qs.risk_state_label }}</div>
+            </td>
+            <td>
+              {% if snap.entry_card %}
+              {{ snap.entry_card.card_id }} · {{ snap.entry_card.status }}
+              {% else %}
+              <span class="muted-line">无建仓卡</span>
+              {% endif %}
+            </td>
+            <td>
+              {% if snap.daily_action_plan %}
+              {{ snap.daily_action_plan.action }} · {{ snap.daily_action_plan.status or "-" }}
+              <div class="muted-line">{{ snap.daily_action_plan.trigger_condition or "" }}</div>
+              {% elif snap.t_strategy_action %}
+              {{ snap.t_strategy_action.action }} · 做T
+              {% else %}
+              <span class="muted-line">无当日计划</span>
+              {% endif %}
+            </td>
+            <td>
+              {% if snap.research_tasks %}
+              {{ snap.research_tasks|length }} 条
+              <div class="muted-line">{{ snap.research_tasks[0].task_id }} · {{ snap.research_tasks[0].status }}</div>
+              {% else %}
+              <span class="muted-line">无任务</span>
+              {% endif %}
+            </td>
+            <td>
+              <div class="watchlist-actions">
+                <a class="table-link" href="{{ item.links.stock_chart }}">查看图表</a>
+                <a class="table-link" href="{{ item.links.market }}">行情</a>
+                <a class="table-link" href="{{ item.links.quote_depth }}">盘口观察</a>
+                <a class="table-link" href="{{ item.links.operations }}">补证据/建仓卡</a>
+                <a class="table-link" href="{{ item.links.pre_trade_check }}">检查</a>
+                <a class="table-link" href="{{ item.links.trade_instructions }}">精准指令</a>
+                <a class="table-link" href="{{ item.links.snapshot_api }}">JSON</a>
+              </div>
+              <div class="muted-line">{{ qs.trade_gate_hint }}</div>
+            </td>
+            <td>
+              <form class="watchlist-row-form" method="post" action="/watchlist/set-group">
+                {% if data.selected_date %}
+                <input type="hidden" name="date" value="{{ data.selected_date }}">
+                {% endif %}
+                <input type="hidden" name="symbol" value="{{ item.symbol }}">
+                <select name="group" aria-label="移动分组">
+                  {% for group in watchlist["groups"] %}
+                  <option value="{{ group.group_name }}" {{ "selected" if group.group_name == item.group_name else "" }}>{{ group.group_name }}</option>
+                  {% endfor %}
+                </select>
+                <button type="submit">移动</button>
+              </form>
+              <form class="watchlist-row-form" method="post" action="/watchlist/remove">
+                {% if data.selected_date %}
+                <input type="hidden" name="date" value="{{ data.selected_date }}">
+                {% endif %}
+                <input type="hidden" name="symbol" value="{{ item.symbol }}">
+                <input type="hidden" name="group" value="{{ item.group_name }}">
+                <button type="submit">移除</button>
+              </form>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <p class="empty">暂无自选。先添加观察标的，或后续从 Go 观察池同步。</p>
+    {% endif %}
+  </div>
+</section>
+{% endif %}
+{% endblock %}

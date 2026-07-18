@@ -1,0 +1,308 @@
+{% extends "base.html" %}
+{% block heading %}{{ "交易研究卡（执行已阻断）" if trade.operational_research_only else "精准交易指令" }}{% endblock %}
+{% block content %}
+<section class="mode-hero trade-hero">
+  <div>
+    <div class="eyebrow">Trade Instructions · {{ trade.selected_date or "-" }}</div>
+    <h2>{{ "交易研究卡（执行已阻断）" if trade.operational_research_only else "条件化指令卡" }}</h2>
+    <p>{{ trade.boundary }}</p>
+    {% if trade.operational_research_only %}
+    <p class="muted-line">当前仅作研究观察或防御风险复核；交易许可=false，仓位许可=0。</p>
+    {% else %}
+    <p class="muted-line">这里汇总当日计划、做 T 策略和短线候选。买入类指令必须附带 pre-trade-check 结果；blocked 时不是可执行指令。</p>
+    {% endif %}
+  </div>
+  <a class="mode-cta" href="/api/trade-instructions{{ '?date=' ~ trade.selected_date if trade.selected_date else '' }}">查看 API</a>
+</section>
+
+<section class="summary-band">
+  <div class="metric">
+    <span>指令卡</span>
+    <strong>{{ trade.instructions|length }}</strong>
+  </div>
+  <div class="metric">
+    <span>{{ "研究模式可执行" if trade.operational_research_only else "触发后可执行" }}</span>
+    <strong>{{ 0 if trade.operational_research_only else trade.status_counts.get("executable_after_trigger", 0) }}</strong>
+  </div>
+  <div class="metric">
+    <span>闸门阻断</span>
+    <strong>{{ trade.status_counts.get("blocked_by_trade_gate", 0) }}</strong>
+  </div>
+  <div class="metric">
+    <span>字段不完整</span>
+    <strong>{{ trade.status_counts.get("not_executable", 0) }}</strong>
+  </div>
+  <div class="metric">
+    <span>执行资格阻断</span>
+    <strong>{{ trade.quality_counts.get("blocked", 0) if trade.quality_counts else 0 }}</strong>
+  </div>
+  <div class="metric">
+    <span>条件复核</span>
+    <strong>{{ trade.quality_counts.get("review_only", 0) if trade.quality_counts else 0 }}</strong>
+  </div>
+</section>
+
+<section class="layout">
+  <div class="panel wide">
+    <div class="panel-head">
+      <h2>硬性字段</h2>
+      <span>{{ trade.required_fields|length }} 项</span>
+    </div>
+    <div class="chip-row">
+      {% for field in trade.required_fields %}
+      <span>{{ field }}</span>
+      {% endfor %}
+    </div>
+  </div>
+
+  <div class="panel wide">
+    <div class="panel-head">
+      <h2>即时指令预览</h2>
+      <span>AI 问句 → 条件卡</span>
+    </div>
+    <form class="check-form" method="get" action="/trade-instructions">
+      {% if data.selected_date %}<input type="hidden" name="date" value="{{ data.selected_date }}">{% endif %}
+      <label for="preview-message">问题</label>
+      <input id="preview-message" name="message" value="{{ preview_form.message }}" placeholder="例如：测试股份现在能不能买，给我买点、止损和仓位">
+      <label for="preview-symbol">代码</label>
+      <input id="preview-symbol" name="symbol" value="{{ preview_form.symbol }}" placeholder="可选，000001">
+      <label for="preview-name">名称</label>
+      <input id="preview-name" name="name" value="{{ preview_form.name }}" placeholder="可选">
+      <label for="preview-action">动作</label>
+      <select id="preview-action" name="action">
+        {% for option in ["", "买入观察", "卖出/减仓", "正T", "反T", "不操作"] %}
+        <option value="{{ option }}" {{ "selected" if option == preview_form.action else "" }}>{{ option or "自动识别" }}</option>
+        {% endfor %}
+      </select>
+      <label for="preview-horizon">周期</label>
+      <input id="preview-horizon" name="horizon" value="{{ preview_form.horizon }}" placeholder="超短1-2天 / 短线3-5天 / 中线">
+      <button type="submit">生成预览</button>
+    </form>
+    {% if preview %}
+    {% set card = preview.preview_instruction %}
+    <article class="instruction-card state-{{ card.precision_state }} spacer">
+      <div class="instruction-head">
+        <div>
+          <div class="eyebrow">{{ preview.source_state }} · {{ preview.requested.horizon }}</div>
+          <h2>{{ card.symbol or preview.resolved.symbol or "-" }} {{ card.name or preview.resolved.name or "" }} · {{ card.action }}</h2>
+        </div>
+        <a class="table-link" href="/api/trade-instructions/preview?date={{ preview.selected_date }}&symbol={{ card.symbol }}&name={{ card.name|urlencode }}&action={{ preview.requested.action|urlencode }}&horizon={{ preview.requested.horizon|urlencode }}&message={{ preview.message|urlencode }}">JSON</a>
+      </div>
+      <div class="instruction-grid">
+        <div><span>状态</span><strong>{{ card.precision_state }}</strong></div>
+        <div><span>触发条件</span><strong>{{ card.trigger_condition or "-" }}</strong></div>
+        <div><span>价格或指标区间</span><strong>{{ card.price_or_indicator_range or "-" }}</strong></div>
+        <div><span>仓位上限</span><strong>{{ card.position_limit or "-" }}</strong></div>
+        <div><span>失效条件</span><strong>{{ card.invalidation or "-" }}</strong></div>
+        <div><span>禁止操作</span><strong>{{ card.forbidden_conditions or "-" }}</strong></div>
+        <div><span>证据缺口</span><strong>{{ card.evidence_gap or "无" }}</strong></div>
+        <div><span>执行资格</span><strong>{{ card.execution_quality.label if card.execution_quality else "-" }}</strong></div>
+      </div>
+      {% if preview.quote and preview.quote.quote %}
+      <div class="instruction-note">
+        <strong>本地行情快照</strong>
+        <span>
+          最新价 {{ preview.quote.quote.last_price if preview.quote.quote.last_price is not none else "-" }}；
+          涨跌幅 {{ preview.quote.quote.pct_change if preview.quote.quote.pct_change is not none else "-" }}%；
+          来源 {{ preview.quote.source }}
+        </span>
+      </div>
+      {% endif %}
+      {% if card.command_text %}
+      <div class="instruction-note">
+        <strong>预览指令 · {{ card.execution_permission }}</strong>
+        <span>{{ card.command_text }}</span>
+      </div>
+      {% endif %}
+      {% if card.execution_ticket %}
+      <div class="instruction-ticket">
+        <div class="quality-head">
+          <strong>人工执行单 · {{ card.execution_ticket.ticket_state }}</strong>
+          <span>{{ card.execution_ticket.quality_label or card.execution_ticket.execution_permission }}</span>
+        </div>
+        <div class="execution-ticket-grid">
+          {% for row in card.execution_ticket.rows %}
+          <div>
+            <span>{{ row.label }}</span>
+            <strong>{{ row.value }}</strong>
+          </div>
+          {% endfor %}
+        </div>
+        <div class="instruction-note">
+          <strong>执行前步骤</strong>
+          <ol class="step-list">
+            {% for step in card.execution_ticket.operator_steps %}
+            <li>{{ step }}</li>
+            {% endfor %}
+          </ol>
+        </div>
+        <p class="muted-line">{{ card.execution_ticket.boundary }}</p>
+      </div>
+      {% endif %}
+      {% if card.trade_gate %}
+      <div class="instruction-alert">
+        <strong>pre-trade-check：{{ card.trade_gate.decision }}</strong>
+        <span>{{ card.trade_gate.reason }}</span>
+      </div>
+      {% endif %}
+      {% if preview.next_steps %}
+      <div class="instruction-note">
+        <strong>下一步</strong>
+        <ol class="step-list">
+          {% for step in preview.next_steps %}
+          <li>{{ step }}</li>
+          {% endfor %}
+        </ol>
+      </div>
+      {% endif %}
+      <p class="muted-line">{{ preview.boundary }}</p>
+    </article>
+    {% else %}
+    <p class="muted-line spacer">输入问题或标的后，会生成一张只读预览卡；没有匹配计划时默认 blocked。</p>
+    {% endif %}
+  </div>
+
+  <div class="panel wide">
+    <div class="panel-head">
+      <h2>指令卡列表</h2>
+      <span>{{ trade.selected_date or "-" }}</span>
+    </div>
+    {% if trade.instructions %}
+    <div class="instruction-stack">
+      {% for item in trade.instructions %}
+      <article class="instruction-card state-{{ item.precision_state }}">
+        <div class="instruction-head">
+          <div>
+            <div class="eyebrow">{{ item.kind }} · {{ item.precision_state }}</div>
+            <h2>{{ item.symbol }} {{ item.name }} · {{ item.action }}</h2>
+          </div>
+          {% if item.detail_url %}
+          <a class="table-link" href="{{ item.detail_url }}">详情</a>
+          {% endif %}
+        </div>
+        <div class="instruction-grid">
+          <div><span>触发条件</span><strong>{{ item.trigger_condition or "-" }}</strong></div>
+          <div><span>价格或指标区间</span><strong>{{ item.price_or_indicator_range or "-" }}</strong></div>
+          <div><span>仓位上限</span><strong>{{ item.position_limit or "-" }}</strong></div>
+          <div><span>底仓保护</span><strong>{{ item.base_position_protection or "-" }}</strong></div>
+          <div><span>失效条件</span><strong>{{ item.invalidation or "-" }}</strong></div>
+          <div><span>禁止操作</span><strong>{{ item.forbidden_conditions or "-" }}</strong></div>
+          <div><span>证据缺口</span><strong>{{ item.evidence_gap or "无" }}</strong></div>
+          <div><span>原因分类</span><strong>{{ item.reason_category or "-" }}</strong></div>
+        </div>
+        {% if item.command_text %}
+        <div class="instruction-note">
+          <strong>指令句 · {{ item.execution_permission }}</strong>
+          <span>{{ item.command_text }}</span>
+        </div>
+        {% endif %}
+        {% if item.execution_ticket %}
+        <div class="instruction-ticket">
+          <div class="quality-head">
+            <strong>人工执行单 · {{ item.execution_ticket.ticket_state }}</strong>
+            <span>{{ item.execution_ticket.quality_label or item.execution_ticket.execution_permission }}</span>
+          </div>
+          <div class="execution-ticket-grid">
+            {% for row in item.execution_ticket.rows %}
+            <div>
+              <span>{{ row.label }}</span>
+              <strong>{{ row.value }}</strong>
+            </div>
+            {% endfor %}
+          </div>
+          <div class="instruction-note">
+            <strong>执行前步骤</strong>
+            <ol class="step-list">
+              {% for step in item.execution_ticket.operator_steps %}
+              <li>{{ step }}</li>
+              {% endfor %}
+            </ol>
+          </div>
+          <p class="muted-line">{{ item.execution_ticket.boundary }}</p>
+        </div>
+        {% endif %}
+        {% if item.execution_quality %}
+        <div class="instruction-quality">
+          <div class="quality-head">
+            <strong>执行资格 · {{ item.execution_quality.label }}</strong>
+            <span>{{ item.execution_quality.score }}/100</span>
+          </div>
+          <div class="quality-check-grid">
+            {% for check in item.execution_quality.checks %}
+            <div class="quality-check state-{{ check.state }}">
+              <span>{{ check.label }}</span>
+              <strong>{{ check.detail }}</strong>
+            </div>
+            {% endfor %}
+          </div>
+          <p class="muted-line">{{ item.execution_quality.boundary }}</p>
+        </div>
+        {% endif %}
+        <div class="instruction-note">
+          <strong>操作逻辑</strong>
+          <span>{{ item.logic_summary or "-" }}</span>
+        </div>
+        {% if item.tomorrow_watch %}
+        <div class="instruction-note">
+          <strong>明日关注</strong>
+          <span>{{ item.tomorrow_watch }}</span>
+        </div>
+        {% endif %}
+        {% if item.trade_nodes %}
+        <div class="instruction-note">
+          <strong>交易节点</strong>
+          <ol class="step-list">
+            {% for node in item.trade_nodes %}
+            <li>{{ node }}</li>
+            {% endfor %}
+          </ol>
+        </div>
+        {% endif %}
+        {% if item.decision_points %}
+        <div class="instruction-note">
+          <strong>分支决策</strong>
+          <ol class="step-list">
+            {% for point in item.decision_points %}
+            <li>{{ point }}</li>
+            {% endfor %}
+          </ol>
+        </div>
+        {% endif %}
+        {% if item.execution_steps %}
+        <div class="instruction-note">
+          <strong>执行步骤</strong>
+          <ol class="step-list">
+            {% for step in item.execution_steps %}
+            <li>{{ step }}</li>
+            {% endfor %}
+          </ol>
+        </div>
+        {% endif %}
+        {% if item.issues %}
+        <div class="instruction-alert">
+          <strong>阻断项</strong>
+          <span>{{ item.issues|join(" / ") }}</span>
+        </div>
+        {% endif %}
+        {% if item.trade_gate %}
+        <div class="instruction-alert">
+          <strong>pre-trade-check：{{ item.trade_gate.decision }}</strong>
+          <span>{{ item.trade_gate.reason }}</span>
+          {% if item.trade_gate.next_steps %}
+          <ol class="step-list">
+            {% for step in item.trade_gate.next_steps %}
+            <li>{{ step }}</li>
+            {% endfor %}
+          </ol>
+          {% endif %}
+        </div>
+        {% endif %}
+      </article>
+      {% endfor %}
+    </div>
+    {% else %}
+    <p class="empty">暂无指令卡。先完成当日计划、做 T 策略或短线候选落库。</p>
+    {% endif %}
+  </div>
+</section>
+{% endblock %}

@@ -1,0 +1,134 @@
+{% extends "base.html" %}
+{% block heading %}AI历史管理{% endblock %}
+{% block content %}
+<section class="mode-hero">
+  <div>
+    <div class="eyebrow">Admin · AI matrix history</div>
+    <h2>AI 决策矩阵历史审计</h2>
+    <p>本页聚合本地 AI 矩阵会话和消息，只做审计查看，不代表交易授权。</p>
+    <p class="muted-line">本地单用户模式下，所有 AI 矩阵历史归入默认用户。</p>
+  </div>
+  <div class="chip-row">
+    <a href="/api/admin/users/ai-matrix-history">overview API</a>
+    <a href="/aiwuchuan{% if data.selected_date %}?date={{ data.selected_date }}{% endif %}">AI工作台</a>
+    <a href="/admin/users{% if data.selected_date %}?date={{ data.selected_date }}{% endif %}">用户</a>
+  </div>
+</section>
+
+<section class="summary-band">
+  <div class="metric">
+    <span>用户</span>
+    <strong>{{ overview.summary.total_users }}</strong>
+  </div>
+  <div class="metric">
+    <span>有历史用户</span>
+    <strong>{{ overview.summary.users_with_history }}</strong>
+  </div>
+  <div class="metric">
+    <span>会话</span>
+    <strong>{{ overview.summary.total_sessions }}</strong>
+  </div>
+  <div class="metric">
+    <span>消息</span>
+    <strong>{{ overview.summary.total_messages }}</strong>
+  </div>
+</section>
+
+<section class="layout">
+  <div class="panel wide">
+    <div class="panel-head">
+      <h2>历史管理</h2>
+      <span>{{ overview.total }} 个账号</span>
+    </div>
+    <form method="get" action="/admin/ai-matrix/history" class="operation-form stacked">
+      {% if data.selected_date %}<input type="hidden" name="date" value="{{ data.selected_date }}">{% endif %}
+      <label for="history-q">搜索用户名</label>
+      <input id="history-q" name="q" value="{{ filters.q }}" placeholder="用户名 / 显示名">
+      <input type="hidden" name="only_with_history" value="0">
+      <label class="checkbox-label" for="only-with-history">
+        <input id="only-with-history" name="only_with_history" type="checkbox" value="1" {{ "checked" if filters.only_with_history else "" }}>
+        仅看有历史
+      </label>
+      <button type="submit">搜索</button>
+      <a class="table-link" href="/admin/ai-matrix/history{% if data.selected_date %}?date={{ data.selected_date }}{% endif %}">重置</a>
+    </form>
+    {% if overview["items"] %}
+    <div class="table-scroll spacer">
+      <table class="subscription-table">
+        <thead><tr><th>账号</th><th>角色</th><th>状态</th><th>会话</th><th>消息</th><th>剩余额度</th><th>最近更新</th><th>操作</th></tr></thead>
+        <tbody>
+          {% for item in overview["items"] %}
+          <tr>
+            <td><strong>{{ item.username }}</strong><div class="muted-line">{{ item.display_name or "-" }}</div></td>
+            <td>{{ "admin" if item.is_admin else "user" }}</td>
+            <td>{{ "active" if item.is_active else "disabled" }}</td>
+            <td>{{ item.ai_history_session_count }}</td>
+            <td>{{ item.ai_history_message_count }}</td>
+            <td>{{ item.balance_points }}</td>
+            <td>{{ item.ai_history_latest_updated_at or "-" }}</td>
+            <td>
+              <div class="chip-row compact-chips">
+                <a href="/admin/ai-matrix/history?user_id={{ item.id }}{% if data.selected_date %}&date={{ data.selected_date }}{% endif %}{% if filters.q %}&q={{ filters.q|urlencode }}{% endif %}{% if filters.only_with_history %}&only_with_history=1{% endif %}">查看正文</a>
+                <form method="post" action="/admin/ai-matrix/history/{{ item.id }}/clear-form" class="inline-form">
+                  <input type="hidden" name="redirect" value="/admin/ai-matrix/history{% if data.selected_date %}?date={{ data.selected_date }}{% if filters.q %}&q={{ filters.q|urlencode }}{% endif %}{% if filters.only_with_history %}&only_with_history=1{% endif %}{% endif %}">
+                  <button type="submit">清空历史</button>
+                </form>
+              </div>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <p class="empty">没有符合筛选条件的账号。</p>
+    {% endif %}
+    <p class="muted-line">清空历史只删除本地 AI 矩阵会话、消息和任务记录，不影响交易日文件、持仓、建仓卡或 pre-trade-check。</p>
+  </div>
+
+  <div class="panel wide">
+    <div class="panel-head">
+      <h2>会话列表</h2>
+      <span>{{ sessions.total }}</span>
+    </div>
+    {% if sessions["items"] %}
+    <div class="table-scroll">
+      <table class="subscription-table">
+        <thead><tr><th>更新时间</th><th>标题</th><th>模式</th><th>消息</th><th>日期</th><th>打开</th></tr></thead>
+        <tbody>
+          {% for item in sessions["items"] %}
+          <tr>
+            <td>{{ item.last_message_at or item.updated_at }}</td>
+            <td><strong>{{ item.title or item.session_id }}</strong><div class="muted-line">{{ item.session_id }}</div></td>
+            <td>{{ item.mode }}</td>
+            <td>{{ item.message_count }}</td>
+            <td>{{ item.selected_date or "-" }}</td>
+            <td><a class="table-link" href="/admin/ai-matrix/history?user_id={{ user_id }}&session_id={{ item.session_id }}{% if data.selected_date %}&date={{ data.selected_date }}{% endif %}">查看</a></td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <p class="empty">还没有 AI 矩阵历史。</p>
+    {% endif %}
+  </div>
+
+  {% if detail %}
+  <div class="panel wide">
+    <div class="panel-head">
+      <h2>消息正文</h2>
+      <span>{{ detail.item.session_id }}</span>
+    </div>
+    <div class="ai-message-list">
+      {% for item in detail.item.messages %}
+      <div class="ai-message {{ item.role }}">
+        <strong>{{ item.role }}</strong>
+        <span>{{ item.content }}</span>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+  {% endif %}
+</section>
+{% endblock %}

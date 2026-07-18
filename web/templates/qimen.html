@@ -1,0 +1,121 @@
+{% extends "base.html" %}
+{% block heading %}奇门遁甲{% endblock %}
+{% block content %}
+<section class="mode-hero">
+  <div>
+    <div class="eyebrow">Qimen · isolated local module</div>
+    <h2>本地奇门起局</h2>
+    <p>{{ qimen.boundary }}</p>
+    <p class="muted-line">这是 aiwuchuan 功能对照中的隔离模块，不写入交易计划、不改变建仓卡或 pre-trade-check。</p>
+  </div>
+  <div class="chip-row">
+    <a href="/api/qimen/calculate">calculate</a>
+    <a href="/api/qimen/history">history</a>
+    <a href="/qimen/jobs{% if data.selected_date %}?date={{ data.selected_date }}{% endif %}">任务</a>
+    <a href="/qimen/wallet{% if data.selected_date %}?date={{ data.selected_date }}{% endif %}">钱包</a>
+  </div>
+</section>
+
+<section class="summary-band">
+  <div class="metric">
+    <span>可用点数</span>
+    <strong>{{ qimen.balance.balance_points }}</strong>
+  </div>
+  <div class="metric">
+    <span>累计消费</span>
+    <strong>{{ qimen.balance.total_spent_points }}</strong>
+  </div>
+  <div class="metric">
+    <span>历史</span>
+    <strong>{{ qimen.history.total }}</strong>
+  </div>
+  <div class="metric">
+    <span>状态</span>
+    <strong>{{ qimen.balance.wallet_status }}</strong>
+  </div>
+</section>
+
+<section class="layout">
+  <div class="panel wide">
+    <div class="panel-head">
+      <h2>起局输入</h2>
+      <span>本地扣点 1</span>
+    </div>
+    <form class="qimen-form" method="post" action="/qimen">
+      {% if data.selected_date %}<input type="hidden" name="date" value="{{ data.selected_date }}">{% endif %}
+      <label for="question_type">类型</label>
+      <select id="question_type" name="question_type">
+        {% for option in ["事业", "财运", "感情", "合作", "求职", "金融", "健康", "其他"] %}
+        <option value="{{ option }}" {{ "selected" if option == "金融" else "" }}>{{ option }}</option>
+        {% endfor %}
+      </select>
+      <label for="question_goal">目标</label>
+      <input id="question_goal" name="question_goal" value="现在适不适合进场">
+      <label for="current_stage">阶段</label>
+      <input id="current_stage" name="current_stage" value="在考虑阶段">
+      <label for="question_summary">摘要</label>
+      <input id="question_summary" name="question_summary" placeholder="例如：是否继续推进某件事，或某只股票是否只能先观察">
+      <label for="city">城市</label>
+      <input id="city" name="city" value="上海">
+      <label for="time_input">时间</label>
+      <input id="time_input" name="time_input" placeholder="留空使用当前时间">
+      <button type="submit">本地起局</button>
+    </form>
+  </div>
+
+  {% if qimen.selected and qimen.selected.found %}
+  {% set result = qimen.selected.result %}
+  <div class="panel wide">
+    <div class="panel-head">
+      <h2>本次结果</h2>
+      <span>{{ qimen.selected.session.session_id }}</span>
+    </div>
+    <div class="notice compact">
+      <strong>{{ result.boundary }}</strong>
+      <span>{{ result.warnings|join(" / ") }}</span>
+    </div>
+    <div class="qimen-chart-grid">
+      {% for palace in result.chart.palaces %}
+      <div class="qimen-palace {{ 'center' if palace.is_center else '' }}">
+        <div class="palace-top">
+          <strong>{{ palace.palace }}</strong>
+          <span>{{ palace.god }}</span>
+        </div>
+        <div class="palace-door">{{ palace.door }}</div>
+        <div class="palace-meta">{{ palace.star }} · 天{{ palace.sky_stem }} / 地{{ palace.earth_stem }}</div>
+      </div>
+      {% endfor %}
+    </div>
+    <pre class="markdown-preview">{{ result.markdown_result }}</pre>
+  </div>
+  {% endif %}
+
+  <div class="panel wide">
+    <div class="panel-head">
+      <h2>历史记录</h2>
+      <span>{{ qimen.history.total }}</span>
+    </div>
+    {% if qimen.history["items"] %}
+    <div class="table-scroll">
+      <table class="qimen-table">
+        <thead><tr><th>时间</th><th>类型</th><th>目标</th><th>摘要</th><th>状态</th><th>打开</th></tr></thead>
+        <tbody>
+          {% for item in qimen.history["items"] %}
+          <tr>
+            <td>{{ item.created_at }}</td>
+            <td>{{ item.question_type }}</td>
+            <td>{{ item.question_goal }}</td>
+            <td>{{ item.question_summary }}</td>
+            <td>{{ item.status }}</td>
+            <td><a class="table-link" href="/qimen?session={{ item.session_id }}{% if data.selected_date %}&date={{ data.selected_date }}{% endif %}">查看</a></td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <p class="empty">还没有本地奇门记录。</p>
+    {% endif %}
+  </div>
+</section>
+{% endblock %}

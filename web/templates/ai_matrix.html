@@ -1,0 +1,323 @@
+{% extends "base.html" %}
+{% block heading %}AI 决策矩阵{% endblock %}
+{% block content %}
+<section class="mode-hero aiwuchuan-hero">
+  <div>
+    <div class="eyebrow">AI Matrix · local workflow router</div>
+    <h2>AI 决策矩阵</h2>
+    <p>{{ matrix.balance.boundary }}</p>
+    <p class="muted-line">本页对照 aiwuchuan 的 /ai-matrix 工作台：提问、创建任务、保留历史、查看调试上下文和本地额度。</p>
+  </div>
+  <div class="chip-row">
+    <a href="/api/ai-matrix/history">history API</a>
+    <a href="/api/ai-matrix/balance">balance API</a>
+    <a href="/api/ai-matrix/prompt-templates">templates API</a>
+    <a href="/api/ai-matrix/search-packet{% if data.selected_date %}?date={{ data.selected_date }}{% endif %}">search packet API</a>
+    <a href="/ai-matrix/history{% if data.selected_date %}?date={{ data.selected_date }}{% endif %}">历史</a>
+    <a href="/ai-matrix/wallet{% if data.selected_date %}?date={{ data.selected_date }}{% endif %}">钱包</a>
+  </div>
+</section>
+
+<section class="summary-band">
+  <div class="metric">
+    <span>剩余额度</span>
+    <strong>{{ matrix.balance.remaining_points }}</strong>
+  </div>
+  <div class="metric">
+    <span>已用点数</span>
+    <strong>{{ matrix.balance.used_points }}</strong>
+  </div>
+  <div class="metric">
+    <span>任务</span>
+    <strong>{{ matrix.balance.task_count }}</strong>
+  </div>
+  <div class="metric">
+    <span>模型</span>
+    <strong>{{ matrix.settings.model_provider }} / {{ matrix.settings.model_name }}</strong>
+  </div>
+</section>
+
+<section class="layout">
+  <div class="panel wide">
+    <div class="panel-head">
+      <h2>热门问句</h2>
+      <span>{{ matrix.templates.popular_questions|length }} 个</span>
+    </div>
+    <div class="chip-row">
+      {% for item in matrix.templates.data_scope_chips %}
+      <span title="{{ item.detail }}">{{ item.label }}</span>
+      {% endfor %}
+    </div>
+    <div class="chip-row spacer">
+      {% for item in matrix.templates.mode_toggles %}
+      <a href="/ai-matrix?analysis_profile={{ item.key }}{% if data.selected_date %}&date={{ data.selected_date }}{% endif %}" title="{{ item.description }}">{{ item.label }}</a>
+      {% endfor %}
+    </div>
+    <div class="prompt-template-grid spacer">
+      {% for item in matrix.templates.popular_questions %}
+      <article class="prompt-template-card">
+        <strong>{{ item.label }}</strong>
+        <span>{{ item.message }}</span>
+        <em>{{ item.mode }} · {{ item.analysis_profile }} · {{ item.trading_horizon }} · 搜索{{ "开" if item.real_time_search else "关" }}</em>
+        <div class="chip-row compact-chips">
+          <a href="{{ item.chat_url }}">进入矩阵</a>
+          {% if item.mode == "trade_gate" %}
+          <a href="{{ item.preview_url }}">指令预览</a>
+          <a href="{{ item.preview_api }}">API</a>
+          {% endif %}
+        </div>
+      </article>
+      {% endfor %}
+    </div>
+    <p class="muted-line">热门问句只生成本地工作流入口；交易问题会先落到条件化指令预览和 pre-trade-check。</p>
+  </div>
+
+  <div class="panel wide">
+    <div class="panel-head">
+      <h2>策略模板</h2>
+      <span>{{ matrix.templates["items"]|length }} 个</span>
+    </div>
+    <div class="prompt-template-grid">
+    {% for item in matrix.templates["items"] %}
+      <a class="prompt-template-card" href="/ai-matrix?q={{ item.message|urlencode }}&mode={{ item.mode }}&analysis_profile={{ item.analysis_profile }}&trading_horizon={{ item.trading_horizon }}&real_time_search={{ 'true' if item.real_time_search else 'false' }}&prompt_template={{ item.key }}{% if item.selected_stock_symbol %}&selected_stock_symbol={{ item.selected_stock_symbol }}{% endif %}{% if item.selected_stock_name %}&selected_stock_name={{ item.selected_stock_name|urlencode }}{% endif %}{% if data.selected_date %}&date={{ data.selected_date }}{% endif %}">
+        <strong>{{ item.label }}</strong>
+        <span>{{ item.message }}</span>
+        <em>{{ item.mode }} · {{ item.analysis_profile }} · {{ item.trading_horizon }} · 搜索{{ "开" if item.real_time_search else "关" }}</em>
+      </a>
+      {% endfor %}
+    </div>
+    <p class="muted-line">{{ matrix.templates.boundary }}</p>
+  </div>
+
+  <div class="panel wide">
+    <div class="panel-head">
+      <h2>向 AI 决策矩阵提问</h2>
+      <span>{{ matrix.intent.label }}</span>
+    </div>
+    <form class="ai-chat-form matrix-advanced" method="post" action="/ai-matrix/chat">
+      {% if data.selected_date %}<input type="hidden" name="date" value="{{ data.selected_date }}">{% endif %}
+      {% if session_id %}<input type="hidden" name="session_id" value="{{ session_id }}">{% endif %}
+      <input type="hidden" name="prompt_template" value="{{ matrix.prompt_context.prompt_template }}">
+      <label for="matrix-message">问题</label>
+      <input id="matrix-message" name="message" value="{{ query }}" placeholder="例如：今天是否进入主升浪，紫光国微能不能买">
+      <label for="matrix-mode">模式</label>
+      <select id="matrix-mode" name="mode">
+        {% set selected_mode = request.query_params.get("mode") or matrix.settings.default_mode or "decision_matrix" %}
+        {% for option in ["decision_matrix", "trade_gate", "research", "backtest", "market"] %}
+        <option value="{{ option }}" {{ "selected" if selected_mode == option else "" }}>{{ option }}</option>
+        {% endfor %}
+      </select>
+      <label for="matrix-analysis-profile">档位</label>
+      <select id="matrix-analysis-profile" name="analysis_profile">
+        {% for option in matrix.templates.profiles %}
+        <option value="{{ option.key }}" {{ "selected" if matrix.prompt_context.analysis_profile == option.key else "" }}>{{ option.label }}</option>
+        {% endfor %}
+      </select>
+      <label for="matrix-horizon">周期</label>
+      <input id="matrix-horizon" name="trading_horizon" value="{{ matrix.prompt_context.trading_horizon if matrix.prompt_context.trading_horizon != 'unspecified' else '' }}" placeholder="intraday / next_day / swing">
+      <label for="matrix-stock-symbol">标的</label>
+      <input id="matrix-stock-symbol" name="selected_stock_symbol" value="{{ matrix.prompt_context.selected_stock_symbol }}" placeholder="代码">
+      <label for="matrix-stock-name">名称</label>
+      <input id="matrix-stock-name" name="selected_stock_name" value="{{ matrix.prompt_context.selected_stock_name }}" placeholder="可选">
+      <input type="hidden" name="real_time_search" value="false">
+      <label class="checkbox-label" for="matrix-real-time-search">
+        <input id="matrix-real-time-search" name="real_time_search" type="checkbox" value="true" {{ "checked" if matrix.prompt_context.real_time_search else "" }}>
+        实时搜索
+      </label>
+      <button type="submit">创建任务</button>
+    </form>
+    <div class="intent-result">
+      <div>
+        <span>识别结果</span>
+        <strong>{{ matrix.intent.label }}</strong>
+      </div>
+      <div>
+        <span>下一步</span>
+        <strong>{{ matrix.intent.next_step }}</strong>
+      </div>
+      <div>
+        <span>护栏</span>
+        <strong>{{ matrix.intent.guardrail }}</strong>
+      </div>
+    </div>
+    <div class="intent-result spacer">
+      <div>
+        <span>扣点预估</span>
+        <strong>{{ matrix.billing_quote.estimated_cost }} 点；提交后剩 {{ matrix.billing_quote.remaining_after_one }}</strong>
+      </div>
+      <div>
+        <span>任务协议</span>
+        <strong>同步完成；可从任务、历史和调试上下文续查</strong>
+      </div>
+      <div>
+        <span>当前上下文</span>
+        <strong>{{ matrix.prompt_context.analysis_profile_label }} / {{ matrix.prompt_context.trading_horizon }} / 搜索{{ "开" if matrix.prompt_context.real_time_search else "关" }}</strong>
+      </div>
+    </div>
+    <p class="muted-line">{{ matrix.billing_quote.charge_note }}</p>
+  </div>
+
+  {% set search_packet = matrix.detail.latest_result.search_packet if matrix.detail.found and matrix.detail.latest_result and matrix.detail.latest_result.search_packet else matrix.search_packet %}
+  {% if search_packet.enabled %}
+  <div class="panel wide">
+    <div class="panel-head">
+      <h2>实时搜索证据包</h2>
+      <span>{{ search_packet.status }}</span>
+    </div>
+    <div class="intent-result">
+      <div>
+        <span>目标</span>
+        <strong>{{ search_packet.target.symbol or "-" }} {{ search_packet.target.name or "" }}</strong>
+      </div>
+      <div>
+        <span>本地命中</span>
+        <strong>{{ search_packet.local_hits|length }}</strong>
+      </div>
+      <div>
+        <span>核验路线</span>
+        <strong>{{ search_packet.source_routes|length }}</strong>
+      </div>
+      <div>
+        <span>证据闸</span>
+        <strong>{{ search_packet.evidence_gate_state.label if search_packet.evidence_gate_state else "等待核验" }}</strong>
+      </div>
+    </div>
+    {% if search_packet.next_action_cards %}
+    <div class="evidence-action-grid spacer">
+      {% for item in search_packet.next_action_cards %}
+      <a href="{{ item.url }}">
+        <span>{{ item.status }}</span>
+        <strong>{{ item.label }}</strong>
+        <em>{{ item.why }}</em>
+      </a>
+      {% endfor %}
+    </div>
+    {% endif %}
+    {% if search_packet.verification_plan %}
+    <div class="verification-plan-grid spacer">
+      {% for item in search_packet.verification_plan %}
+      <article>
+        <span>{{ item.status_label }}</span>
+        <strong>{{ item.title }}</strong>
+        <p>{{ item.completion_rule }}</p>
+        <em>{{ item.blocks_trade_until }}</em>
+      </article>
+      {% endfor %}
+    </div>
+    {% endif %}
+    <div class="table-scroll spacer">
+      <table class="search-packet-table">
+        <thead><tr><th>路线</th><th>状态/证据</th><th>合格标准</th><th>下一步</th></tr></thead>
+        <tbody>
+          {% for item in search_packet.source_routes %}
+          <tr>
+            <td>{{ item.title }}<div class="muted-line">{{ item.source_type }} · {{ item.status_label or item.status }}</div></td>
+            <td>{{ item.required_evidence or item.search_query or "-" }}<div class="muted-line">{{ item.search_query or "-" }}</div></td>
+            <td>{{ item.acceptance_standard }}<div class="muted-line">{{ item.trade_gate_effect }}</div></td>
+            <td><a class="table-link" href="{{ item.local_route }}">{{ item.action_label or "打开入口" }}</a><div class="muted-line">{{ item.if_route_limited }}</div></td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% if search_packet.live_check_requested %}
+    <div class="source-check-grid spacer">
+      {% for item in search_packet.live_source_checks %}
+      <article class="source-check-card status-{{ item.probe_status }}">
+        <span>{{ item.status_label }}</span>
+        <strong>{{ item.title }}</strong>
+        <p>{{ item.page_title or item.url }}</p>
+        <em>HTTP {{ item.http_status if item.http_status else "-" }} · {{ item.content_type or "unknown" }}</em>
+        <a class="table-link" href="{{ item.url }}">打开来源</a>
+      </article>
+      {% endfor %}
+      {% if not search_packet.live_source_checks %}
+      <p class="empty">没有可执行的远程来源检查。先锁定股票代码或公司名称。</p>
+      {% endif %}
+    </div>
+    {% else %}
+    <div class="chip-row spacer">
+      <a href="{{ search_packet.live_check_page_url }}">执行联网可达性检查</a>
+      <a href="{{ search_packet.live_check_url }}">查看检查 API</a>
+    </div>
+    {% endif %}
+    {% if search_packet.local_hits %}
+    <div class="chip-row spacer">
+      {% for item in search_packet.local_hits %}
+      <span>{{ item.label }} · {{ item.title }} · {{ item.status }}</span>
+      {% endfor %}
+    </div>
+    {% endif %}
+    <p class="muted-line">{{ search_packet.boundary }}</p>
+  </div>
+  {% endif %}
+
+  <div class="panel wide">
+    <div class="panel-head">
+      <h2>当前会话</h2>
+      <span>{{ session_id or "new" }}</span>
+    </div>
+    {% if matrix.detail.found %}
+    {% if matrix.detail.session.fields_json and matrix.detail.session.fields_json.prompt_context %}
+    <div class="instruction-note">
+      <strong>提问上下文</strong>
+      <span>
+        {{ matrix.detail.session.fields_json.prompt_context.analysis_profile_label }} /
+        {{ matrix.detail.session.fields_json.prompt_context.trading_horizon }} /
+        {{ matrix.detail.session.fields_json.prompt_context.selected_stock_symbol or "未指定标的" }} /
+        搜索{{ "开" if matrix.detail.session.fields_json.prompt_context.real_time_search else "关" }}
+      </span>
+    </div>
+    {% endif %}
+    <div class="ai-message-list">
+      {% for item in matrix.detail.messages %}
+      <div class="ai-message {{ item.role }}">
+        <strong>{{ item.role }}</strong>
+        <span>{{ item.content }}</span>
+      </div>
+      {% endfor %}
+    </div>
+    <div class="chip-row spacer">
+      <a href="/ai-matrix/history?session_id={{ session_id }}{% if data.selected_date %}&date={{ data.selected_date }}{% endif %}">历史详情</a>
+      <a href="/api/ai-matrix/history/{{ session_id }}/debug">调试上下文</a>
+      <a href="/api/ai-matrix/history/{{ session_id }}/debug/blocks">调试块</a>
+      {% if matrix.detail.tasks %}
+      <a href="/api/ai-matrix/stream/{{ matrix.detail.tasks[0].task_id }}">流式事件 SSE</a>
+      <a href="/api/ai-matrix/task/{{ matrix.detail.tasks[0].task_id }}/events?format=json">事件 JSON</a>
+      <a href="/api/ai-matrix/task/{{ matrix.detail.tasks[0].task_id }}/events">事件 SSE</a>
+      {% endif %}
+    </div>
+    {% else %}
+    <p class="empty">提交问题后会生成本地 task、history 和调试上下文。</p>
+    {% endif %}
+  </div>
+
+  <div class="panel wide">
+    <div class="panel-head">
+      <h2>最近历史</h2>
+      <span>{{ matrix.history.sessions|length }}</span>
+    </div>
+    {% if matrix.history.sessions %}
+    <div class="table-scroll">
+      <table class="ai-history-table">
+        <thead><tr><th>会话</th><th>模式</th><th>消息</th><th>日期</th><th>更新时间</th><th>打开</th></tr></thead>
+        <tbody>
+          {% for item in matrix.history.sessions %}
+          <tr>
+            <td><strong>{{ item.title or item.session_id }}</strong><div class="muted-line">{{ item.session_id }}</div></td>
+            <td>{{ item.mode }}</td>
+            <td>{{ item.message_count }}</td>
+            <td>{{ item.selected_date or "-" }}</td>
+            <td>{{ item.updated_at }}</td>
+            <td><a class="table-link" href="/ai-matrix?session_id={{ item.session_id }}{% if data.selected_date %}&date={{ data.selected_date }}{% endif %}">打开</a></td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <p class="empty">还没有本地 AI 矩阵会话。</p>
+    {% endif %}
+  </div>
+</section>
+{% endblock %}

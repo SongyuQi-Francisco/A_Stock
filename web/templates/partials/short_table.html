@@ -1,0 +1,26 @@
+{% if data.short_term_candidates %}
+<table>
+  <thead><tr><th>代码</th><th>名称</th><th>原因分类</th><th>操作逻辑</th><th>明日关注</th><th>分支决策点</th><th>计划</th></tr></thead>
+  <tbody>
+  {% for item in data.short_term_candidates %}
+    <tr>
+      <td><a class="table-link" href="/advice/short/{{ item.id }}">{{ item.symbol or "-" }}</a></td>
+      <td><a class="table-link" href="/advice/short/{{ item.id }}">{{ item.name }}</a></td>
+      <td>{{ item.fields_json.reason_category if item.fields_json else "-" }}</td>
+      <td>{{ item.fields_json.logic_summary if item.fields_json else item.selected_reason }}</td>
+      <td>{{ item.fields_json.tomorrow_watch if item.fields_json else "-" }}</td>
+      <td>
+        {% if item.fields_json and item.fields_json.decision_points %}
+          {% for point in item.fields_json.decision_points %}
+            <div><strong>{{ point.factor }}</strong>: {{ point.watch }} / 是: {{ point.if_yes }} / 否: {{ point.if_no }} / 做: {{ point.action }}</div>
+          {% endfor %}
+        {% else %}-{% endif %}
+      </td>
+      <td>{{ item.action_plan }}</td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% else %}
+<p class="empty">暂无短线候选。</p>
+{% endif %}

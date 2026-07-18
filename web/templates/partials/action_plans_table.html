@@ -1,0 +1,38 @@
+{% if data.daily_action_plans %}
+<table>
+  <thead>
+    <tr>
+      <th>优先级</th><th>标的</th><th>动作</th><th>原因</th><th>操作逻辑</th><th>明日关注</th><th>分支决策点</th><th>执行步骤</th><th>证据缺口</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for item in data.daily_action_plans %}
+    <tr>
+      <td>{{ item.priority or "-" }}</td>
+      <td><a class="table-link" href="/advice/plan/{{ item.id }}">{{ item.symbol }} {{ item.name }}</a></td>
+      <td>{{ item.action or "-" }}</td>
+      <td>{{ item.fields_json.reason_category if item.fields_json else "-" }}</td>
+      <td>{{ item.fields_json.logic_summary if item.fields_json else item.trigger_condition }}</td>
+      <td>{{ item.fields_json.tomorrow_watch if item.fields_json else "-" }}</td>
+      <td>
+        {% if item.fields_json and item.fields_json.decision_points %}
+          {% for point in item.fields_json.decision_points %}
+            <div><strong>{{ point.factor }}</strong>：{{ point.watch }}；是={{ point.if_yes }}；否={{ point.if_no }}；动作={{ point.action }}</div>
+          {% endfor %}
+        {% else %}-{% endif %}
+      </td>
+      <td>
+        {% if item.fields_json and item.fields_json.execution_steps %}
+          {% for step in item.fields_json.execution_steps %}
+            <div>{{ loop.index }}. {{ step }}</div>
+          {% endfor %}
+        {% else %}-{% endif %}
+      </td>
+      <td>{{ item.evidence_gap or "-" }}</td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% else %}
+<p class="empty">暂无明日计划。</p>
+{% endif %}

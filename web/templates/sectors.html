@@ -1,0 +1,457 @@
+{% extends "base.html" %}
+{% block heading %}行业概念全景{% endblock %}
+{% block content %}
+{% set sector_live_readable = sector_live_components.readable_summary %}
+{% set sector_stream_state = sector_live_stream.panel_state %}
+{% set selected_account = data.selected_account or form.account %}
+<section class="mode-hero">
+  <div>
+    <div class="eyebrow">Sector Panorama · {{ panorama.target_day or "-" }}</div>
+    <h2>行业/概念热度与成分表现</h2>
+    <p>{{ panorama.boundary }}</p>
+    <p class="muted-line">来源：科技轮动快照；捕获时间：{{ panorama.captured_at or "-" }}</p>
+  </div>
+  <div class="chip-row">
+    <a href="/api/sector-panorama">sector-panorama</a>
+    <a href="/api/sector-total-count">sector-count</a>
+    <a href="/api/sector-panorama-row">sector-row</a>
+    <a href="/api/sector-panorama-series">sector-series</a>
+    <a href="/api/sector-data">sector-data</a>
+    <a href="/api/concept-data">concept-data</a>
+    <a href="/api/concept-total-count">concept-count</a>
+    <a href="{{ sector_live_components.api }}">live-components</a>
+    <a href="/api/theme-heat">theme-heat</a>
+    <a href="/api/theme-heat/files">heat-files</a>
+  </div>
+</section>
+
+<section class="summary-band">
+  <div class="metric">
+    <span>{{ "概念数" if form.type == "concepts" else "板块数" }}</span>
+    <strong>{{ concept_data.concept_count if form.type == "concepts" else panorama.item_count }}</strong>
+  </div>
+  <div class="metric">
+    <span>平均涨跌幅</span>
+    <strong>{{ concept_data.stats.avg_change_pct if form.type == "concepts" and concept_data.stats.avg_change_pct is not none else panorama.stats.avg_change_pct if panorama.stats.avg_change_pct is not none else "-" }}%</strong>
+  </div>
+  <div class="metric">
+    <span>上涨/下跌家数</span>
+    <strong>{{ concept_data.stats.total_up_count if form.type == "concepts" else panorama.stats.total_up_count }}/{{ concept_data.stats.total_down_count if form.type == "concepts" else panorama.stats.total_down_count }}</strong>
+  </div>
+  <div class="metric">
+    <span>资金流向(亿)</span>
+    <strong>{{ concept_data.stats.total_money_flow_billions if form.type == "concepts" else panorama.stats.total_money_flow_billions }}</strong>
+  </div>
+  <div class="metric">
+    <span>全市场成分</span>
+    <strong>{{ sector_live_readable.state_label }}</strong>
+  </div>
+</section>
+
+<section
+  class="panel wide market-live-stream-panel sector-live-stream-panel"
+  data-sector-live-stream="{{ 'enabled' if sector_live_stream.enabled else 'disabled' }}"
+  data-stream-url="{{ sector_live_stream.stream_url }}"
+>
+  <div class="panel-head">
+    <h2>行业推送观察</h2>
+    <span data-sector-stream-state>{{ sector_stream_state.state_label }}</span>
+  </div>
+  <div class="market-auto-refresh-grid">
+    <article>
+      <span>推送内容</span>
+      <strong>{{ sector_live_stream.refresh_scope }}</strong>
+      <em>EventSource 兼容层，只推送本地行业观察事件。</em>
+    </article>
+    <article>
+      <span>最新事件</span>
+      <strong data-sector-stream-event>{{ sector_stream_state.event_label }}</strong>
+      <em data-sector-stream-updated>{{ sector_stream_state.updated_label }}</em>
+    </article>
+    <article>
+      <span>交易边界</span>
+      <strong>不生成交易许可</strong>
+      <em>{{ sector_live_stream.next_gate }}</em>
+    </article>
+  </div>
+  <div class="quote-consensus-actions">
+    {% if sector_live_stream.enabled %}
+    <a href="{{ sector_live_stream.disable_url }}">关闭推送</a>
+    {% else %}
+    <a href="{{ sector_live_stream.enable_url }}">开启成分推送</a>
+    <a href="{{ sector_live_stream.enable_local_url }}">只看本地全景</a>
+    {% endif %}
+    <a href="{{ sector_live_stream.api_url }}">推送 API</a>
+    <a href="/pre-trade-check{% if data.selected_date %}?date={{ data.selected_date }}{% endif %}">交易前检查</a>
+  </div>
+  <div class="market-stream-event-box" data-sector-stream-detail>
+    {{ sector_stream_state.detail }}
+  </div>
+  <p class="muted-line">{{ sector_live_stream.boundary }}</p>
+</section>
+
+<section class="panel wide quote-consensus-panel">
+  <div class="panel-head">
+    <h2>行业成分健康</h2>
+    <span class="state-badge status-{{ sector_live_readable.state_class }}">{{ sector_live_readable.state_label }}</span>
+  </div>
+  <p class="muted-line">全市场行业成分审计：{{ sector_live_readable.conclusion }}</p>
+  <div class="quote-consensus-actions">
+    <a href="{{ sector_live_components.page_url }}">刷新页内审计</a>
+    <a href="{{ sector_live_components.full_page_url }}">全量扫描</a>
+    <a href="{{ sector_live_components.api }}">API 明细</a>
+  </div>
+  <div class="market-live-audit-grid">
+    {% for item in sector_live_readable.metrics %}
+    <article class="status-{{ item.tone }}">
+      <span>{{ item.label }}</span>
+      <strong>{{ item.value }}</strong>
+      <em>{{ item.note }}</em>
+    </article>
+    {% endfor %}
+  </div>
+  <div class="market-live-check-grid">
+    {% for item in sector_live_readable.source_checks %}
+    <article class="status-{{ item.tone }}">
+      <span>{{ item.label }}</span>
+      <strong>{{ item.value }}</strong>
+      <em>{{ item.note }}</em>
+    </article>
+    {% endfor %}
+  </div>
+  <div class="market-live-next">
+    <strong>{{ sector_live_readable.trade_permission_label }}</strong>
+    <span>结果边界</span>
+    <ul>
+      {% for item in sector_live_readable.next_steps %}
+      <li>{{ item }}</li>
+      {% endfor %}
+    </ul>
+  </div>
+  <p class="muted-line">{{ sector_live_components.boundary }}</p>
+</section>
+
+<section class="panel wide">
+  <div class="panel-head">
+    <h2>筛选</h2>
+    <span>{{ panorama.filters.market or "ALL" }} {{ panorama.filters.group }} · {{ panorama.filtered_count }} / {{ panorama.item_count }}</span>
+  </div>
+  <form class="sector-form" method="get" action="/sectors">
+    {% if data.selected_date %}<input type="hidden" name="date" value="{{ data.selected_date }}">{% endif %}
+    {% if selected_account %}<input type="hidden" name="account" value="{{ selected_account }}">{% endif %}
+    <label for="type">类型</label>
+    <select id="type" name="type">
+      <option value="sectors" {{ "selected" if form.type != "concepts" else "" }}>板块数据</option>
+      <option value="concepts" {{ "selected" if form.type == "concepts" else "" }}>概念数据</option>
+    </select>
+    <label for="market">市场</label>
+    <select id="market" name="market">
+      <option value="" {{ "selected" if not form.market else "" }}>全部</option>
+      <option value="CN" {{ "selected" if form.market|upper == "CN" else "" }}>CN</option>
+      <option value="US" {{ "selected" if form.market|upper == "US" else "" }}>US</option>
+    </select>
+    <label for="group">分组</label>
+    <input id="group" name="group" value="{{ form.group }}" placeholder="high_ai / low_tech">
+    <label for="sector">主题</label>
+    <input id="sector" name="sector" value="{{ form.sector }}" placeholder="ai_pcb 或 AI PCB">
+    <label for="q">概念搜索</label>
+    <input id="q" name="q" value="{{ form.q }}" placeholder="机器人 / 沪电 / CPO">
+    <label for="sort">排序字段</label>
+    <select id="sort" name="sort">
+      {% for field in panorama.sort_fields %}
+      <option value="{{ field.key }}" {{ "selected" if form.sort == field.key else "" }}>{{ field.label }}</option>
+      {% endfor %}
+    </select>
+    <label for="order">顺序</label>
+    <select id="order" name="order">
+      <option value="desc" {{ "selected" if form.order != "asc" else "" }}>降序</option>
+      <option value="asc" {{ "selected" if form.order == "asc" else "" }}>升序</option>
+    </select>
+    <label for="filter_field">区间</label>
+    <select id="filter_field" name="filter_field">
+      <option value="change_pct" {{ "selected" if form.filter_field != "money_flow_billions" else "" }}>涨跌幅</option>
+      <option value="money_flow_billions" {{ "selected" if form.filter_field == "money_flow_billions" else "" }}>资金流向(亿)</option>
+    </select>
+    <label for="min_value">最小</label>
+    <input id="min_value" name="min_value" type="number" step="0.01" value="{{ form.min_value if form.min_value is not none else '' }}">
+    <label for="max_value">最大</label>
+    <input id="max_value" name="max_value" type="number" step="0.01" value="{{ form.max_value if form.max_value is not none else '' }}">
+    <label for="page_size">每页</label>
+    <input id="page_size" name="page_size" type="number" min="1" max="1000" value="{{ form.page_size }}">
+    <button type="submit" name="quick" value="">刷新数据</button>
+    <button type="submit" name="quick" value="down">下跌(0~-5%)</button>
+    <button type="submit" name="quick" value="up">上涨(0~5%)</button>
+    <button type="submit" name="quick" value="range">震荡(-10~10%)</button>
+    <a class="form-reset-link" href="/sectors{% if data.selected_date or selected_account %}?{% if data.selected_date %}date={{ data.selected_date }}{% endif %}{% if selected_account %}{% if data.selected_date %}&{% endif %}account={{ selected_account|urlencode }}{% endif %}{% endif %}">重置筛选</a>
+  </form>
+  <p class="muted-line">{{ panorama.view_boundary }} {{ panorama["items"][0].money_flow_note if panorama["items"] else "" }}</p>
+</section>
+
+{% if not panorama.latest_signal %}
+<section class="notice">
+  <strong>暂无行业轮动快照。</strong>
+  <span>运行 <code>python3 tools/a_stock_harness.py tech-rotation-once --date {{ panorama.target_day or "YYYY-MM-DD" }}</code> 后会生成行业/概念全景。</span>
+</section>
+{% else %}
+<section class="layout sector-workbench-layout">
+  {% set active_table = concept_data if form.type == "concepts" else panorama %}
+  {% set active_items = concept_data.concepts if form.type == "concepts" else panorama["items"] %}
+  <div class="panel wide sector-board-panel">
+    <div class="panel-head">
+      <h2>{{ "概念数据" if form.type == "concepts" else "板块数据" }}</h2>
+      <span>{{ active_table.filtered_count }} 项 · 第 {{ active_table.page }}/{{ active_table.page_count }} 页</span>
+    </div>
+    <div class="table-scroll">
+      <table class="sector-table">
+        <thead>
+          <tr>
+            <th>ID</th>
+            <th>名称</th>
+            <th>日期</th>
+            <th>涨跌幅</th>
+            <th>排名</th>
+            <th>排名变化</th>
+            <th>上涨家数</th>
+            <th>下跌家数</th>
+            <th>涨停家数</th>
+            <th>资金流向(亿)</th>
+            <th>接口</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for item in active_items %}
+          <tr>
+            <td>{{ item.sector_key }}</td>
+            <td>
+              <a class="sector-name-link" href="{{ item.screener_url }}"><strong>{{ item.sector_name }}</strong></a>
+              <div class="muted-line">{{ item.market }} · {{ item.group_label }} · {{ item.boundary }}</div>
+            </td>
+            <td>{{ active_table.target_day or "-" }}</td>
+            <td class="{{ 'gain' if item.change_pct and item.change_pct > 0 else 'loss' if item.change_pct and item.change_pct < 0 else '' }}">{{ item.change_pct if item.change_pct is not none else "-" }}%</td>
+            <td>{{ item.rank }}</td>
+            <td>{{ item.rank_change }}</td>
+            <td>{{ item.up_count }}</td>
+            <td>{{ item.down_count }}</td>
+            <td>{{ item.limit_up_count }}</td>
+            <td>{{ item.money_flow_billions if item.money_flow_billions is not none else "-" }}</td>
+            <td>
+              <a href="/api/sector-panorama-row?sector={{ item.sector_key }}{% if data.selected_date %}&date={{ data.selected_date }}{% endif %}">row</a>
+              <a href="/api/sector-panorama-series?sector={{ item.sector_key }}{% if data.selected_date %}&date={{ data.selected_date }}{% endif %}">series</a>
+              <div class="muted-line">{{ item.source_status }} · {{ item.source_note or item.flow_quality }}</div>
+            </td>
+          </tr>
+          <tr class="sector-detail-row">
+            <td></td>
+            <td colspan="10">
+              领涨：{{ item.leader.symbol or "-" }} {{ item.leader.name or "" }}；拖累：{{ item.laggard.symbol or "-" }} {{ item.laggard.name or "" }}
+              <div class="chip-row compact-chips">
+                {% for row in item.constituents[:6] %}
+                <span>{{ row.symbol }} {{ row.name }}</span>
+                {% endfor %}
+              </div>
+            </td>
+          </tr>
+          {% endfor %}
+          {% if not active_items %}
+          <tr><td colspan="11">没有命中当前筛选条件。</td></tr>
+          {% endif %}
+        </tbody>
+      </table>
+    </div>
+    <div class="pagination-row">
+      <span>排序字段：{{ active_table.sort }} · {{ "升序" if active_table.order == "asc" else "降序" }}</span>
+      <span>区间：{{ active_table.filters.field_label }} {{ active_table.filters.min_value if active_table.filters.min_value is not none else "-∞" }} ~ {{ active_table.filters.max_value if active_table.filters.max_value is not none else "+∞" }}</span>
+    </div>
+  </div>
+
+  {% set kline_chart = sector_kline.chart %}
+  <div class="panel wide sector-kline-panel">
+    <div class="panel-head">
+      <h2>K线观察</h2>
+      <span>{{ kline_chart.symbol or "-" }} {{ kline_chart.name or "" }}</span>
+    </div>
+    <form class="sector-chart-form" method="get" action="/sectors">
+      {% if data.selected_date %}<input type="hidden" name="date" value="{{ data.selected_date }}">{% endif %}
+      {% if selected_account %}<input type="hidden" name="account" value="{{ selected_account }}">{% endif %}
+      <input type="hidden" name="market" value="{{ form.market }}">
+      <input type="hidden" name="group" value="{{ form.group }}">
+      <input type="hidden" name="sector" value="{{ form.sector }}">
+      <input type="hidden" name="q" value="{{ form.q }}">
+      <input type="hidden" name="type" value="{{ form.type }}">
+      <input type="hidden" name="sort" value="{{ form.sort }}">
+      <input type="hidden" name="order" value="{{ form.order }}">
+      <input type="hidden" name="filter_field" value="{{ form.filter_field }}">
+      {% if form.min_value is not none %}<input type="hidden" name="min_value" value="{{ form.min_value }}">{% endif %}
+      {% if form.max_value is not none %}<input type="hidden" name="max_value" value="{{ form.max_value }}">{% endif %}
+      <input type="hidden" name="page_size" value="{{ form.page_size }}">
+      <input type="hidden" name="quick" value="{{ form.quick }}">
+      <label for="chart_symbol">标的</label>
+      <select id="chart_symbol" name="chart_symbol">
+        {% for item in sector_kline.candidates %}
+        <option value="{{ item.symbol }}" {{ "selected" if item.symbol == sector_kline.selected_symbol else "" }}>{{ item.symbol }} {{ item.name or item.sector_name }}</option>
+        {% endfor %}
+      </select>
+      <label for="chart_limit">周期</label>
+      <input id="chart_limit" name="chart_limit" type="number" min="30" max="260" value="{{ sector_kline.limit }}">
+      <button type="submit">切换</button>
+    </form>
+    <div class="sector-kline-metrics">
+      <div><span>收盘</span><strong>{{ kline_chart.metrics.last_close if kline_chart.metrics.last_close is not none else "-" }}</strong></div>
+      <div><span>区间</span><strong class="{{ 'gain' if kline_chart.metrics.return_pct and kline_chart.metrics.return_pct > 0 else 'loss' if kline_chart.metrics.return_pct and kline_chart.metrics.return_pct < 0 else '' }}">{{ kline_chart.metrics.return_pct if kline_chart.metrics.return_pct is not none else "-" }}{% if kline_chart.metrics.return_pct is not none %}%{% endif %}</strong></div>
+      <div><span>样本</span><strong>{{ kline_chart.metrics.sample_points }}</strong></div>
+      <div><span>质量</span><strong>{{ kline_chart.metrics.data_quality_label }}</strong></div>
+    </div>
+    {% if kline_chart.price_chart.empty %}
+    <p class="empty">暂无该标的本地 K 线快照。</p>
+    {% else %}
+    <div class="chart-canvas sector-chart-canvas">
+      <svg viewBox="0 0 {{ kline_chart.price_chart.width }} {{ kline_chart.price_chart.height }}" role="img" aria-label="板块右侧 K 线观察">
+        <rect class="chart-bg" x="0" y="0" width="{{ kline_chart.price_chart.width }}" height="{{ kline_chart.price_chart.height }}"></rect>
+        <line class="chart-grid" x1="28" y1="28" x2="732" y2="28"></line>
+        <line class="chart-grid" x1="28" y1="150" x2="732" y2="150"></line>
+        <line class="chart-grid" x1="28" y1="272" x2="732" y2="272"></line>
+        <polyline class="price-line" points="{{ kline_chart.price_chart.close_path }}"></polyline>
+        {% for ma in kline_chart.price_chart.ma_paths %}
+        {% if ma.available %}
+        <polyline class="ma-line {{ ma.key }}" points="{{ ma.path }}"></polyline>
+        {% endif %}
+        {% endfor %}
+        {% for marker in kline_chart.price_chart.markers %}
+        <circle class="price-marker" cx="{{ marker.x }}" cy="{{ marker.y }}" r="2.6">
+          <title>{{ marker.date }} close {{ marker.close }}</title>
+        </circle>
+        {% endfor %}
+        <text class="chart-label top" x="36" y="22">{{ kline_chart.price_chart.max }}</text>
+        <text class="chart-label bottom" x="36" y="292">{{ kline_chart.price_chart.min }}</text>
+      </svg>
+    </div>
+    <div class="chart-legend">
+      <span class="legend-dot close"></span><span>Close</span>
+      <span class="legend-dot ma5"></span><span>MA5</span>
+      <span class="legend-dot ma20"></span><span>MA20</span>
+      <span class="legend-dot ma60"></span><span>MA60</span>
+    </div>
+    {% if kline_chart.price_chart.volume_bars %}
+    <div class="mini-chart sector-volume-chart">
+      <svg viewBox="0 0 {{ kline_chart.price_chart.width }} 100" role="img" aria-label="板块右侧量能">
+        {% for bar in kline_chart.price_chart.volume_bars %}
+        <rect class="volume-bar" x="{{ bar.x }}" y="{{ bar.y }}" width="{{ bar.width }}" height="{{ bar.height }}">
+          <title>{{ bar.date }} {{ bar.value }}</title>
+        </rect>
+        {% endfor %}
+      </svg>
+    </div>
+    {% endif %}
+    {% endif %}
+    <div class="sector-kline-actions">
+      {% if kline_chart.symbol %}
+      <a href="/stock-chart?symbol={{ kline_chart.symbol }}&limit={{ sector_kline.limit }}{% if data.selected_date %}&date={{ data.selected_date }}{% endif %}">完整图表</a>
+      <a href="/api/stock-chart?symbol={{ kline_chart.symbol }}&limit={{ sector_kline.limit }}{% if data.selected_date %}&date={{ data.selected_date }}{% endif %}">API</a>
+      {% endif %}
+    </div>
+    <div class="chip-row compact-chips sector-kline-picks">
+      {% for item in sector_kline.candidates[:10] %}
+      <a class="{{ 'active' if item.symbol == sector_kline.selected_symbol else '' }}" href="{{ request.url.include_query_params(chart_symbol=item.symbol, chart_limit=sector_kline.limit) }}">{{ item.symbol }} {{ item.name or item.source }}</a>
+      {% endfor %}
+    </div>
+    <p class="muted-line">{{ sector_kline.boundary }}</p>
+  </div>
+</section>
+
+<section class="layout">
+
+  <div class="panel wide">
+    <div class="panel-head">
+      <h2>分组全景</h2>
+      <span>{{ panorama.groups|length }} 组</span>
+    </div>
+    <div class="factor-grid">
+      {% for group in panorama.groups %}
+      <div class="factor-card">
+        <div class="factor-card-head">
+          <strong>{{ group.group_label }}</strong>
+          <span>{{ group.avg_pct_change if group.avg_pct_change is not none else "-" }}%</span>
+        </div>
+        <div class="score-track">
+          <div class="score-fill" style="width: {{ group.positive_ratio_pct if group.positive_ratio_pct is not none else 0 }}%"></div>
+        </div>
+        <p>{{ group.market }} · {{ group.sector_count }} 个主题 · 上涨占比 {{ group.positive_ratio_pct if group.positive_ratio_pct is not none else "-" }}%</p>
+        <span>领涨主题：{{ group.leader_sector.sector_name if group.leader_sector else "-" }}</span>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+
+  {% if sector_data.selected_sector %}
+  <div class="panel wide">
+    <div class="panel-head">
+      <h2>主题详情</h2>
+      <span>{{ sector_data.selected_sector.sector_name }}</span>
+    </div>
+    <div class="metric-grid">
+      <div><span>热度分</span><strong>{{ sector_data.selected_sector.heat_score if sector_data.selected_sector.heat_score is not none else "-" }}</strong></div>
+      <div><span>均涨跌</span><strong>{{ sector_data.selected_sector.avg_pct_change if sector_data.selected_sector.avg_pct_change is not none else "-" }}%</strong></div>
+      <div><span>成分数</span><strong>{{ sector_data.selected_sector.constituent_count }}</strong></div>
+    </div>
+    <div class="table-scroll spacer">
+      <table class="sector-table compact-market">
+        <thead><tr><th>日期</th><th>热度</th><th>均涨跌</th><th>上涨占比</th><th>领涨</th><th>数据状态</th></tr></thead>
+        <tbody>
+          {% for point in sector_data.history %}
+          <tr>
+            <td>{{ point.target_day }}</td>
+            <td>{{ point.heat_score if point.heat_score is not none else "-" }}</td>
+            <td>{{ point.avg_pct_change if point.avg_pct_change is not none else "-" }}%</td>
+            <td>{{ point.positive_ratio_pct if point.positive_ratio_pct is not none else "-" }}%</td>
+            <td>{{ point.leader.symbol or "-" }} {{ point.leader.name or "" }}</td>
+            <td>{{ point.source_status }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+  {% endif %}
+
+  {% if form.q %}
+  <div class="panel wide">
+    <div class="panel-head">
+      <h2>概念搜索</h2>
+      <span>{{ concept_data.concept_count }} 项</span>
+    </div>
+    <div class="chip-row">
+      {% for item in concept_data.concepts %}
+      <a href="/sectors?sector={{ item.sector_key }}{% if data.selected_date %}&date={{ data.selected_date }}{% endif %}">{{ item.sector_name }} · {{ item.market }}</a>
+      {% endfor %}
+    </div>
+    <p class="muted-line">{{ concept_data.boundary }}</p>
+  </div>
+  {% endif %}
+
+  <div class="panel wide">
+    <div class="panel-head">
+      <h2>观察护栏</h2>
+      <span>不直接交易</span>
+    </div>
+    <div class="rule-grid">
+      <div>
+        <strong>热度不是买点</strong>
+        <span>主题热度只决定先看哪个方向，不能替代公司证据。</span>
+      </div>
+      <div>
+        <strong>成分不是股票池</strong>
+        <span>成分来自本地科技篮子，不能当作全市场行业库。</span>
+      </div>
+      <div>
+        <strong>历史看持续性</strong>
+        <span>单次快照只能观察，当连续快照同向时再进入研究任务。</span>
+      </div>
+      <div>
+        <strong>交易仍过闸</strong>
+        <span>个股动作必须过建仓卡、证据核验和 pre-trade-check。</span>
+      </div>
+    </div>
+  </div>
+</section>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,12 @@
+{% if data.loopholes %}
+<table>
+  <thead><tr><th>严重度</th><th>问题</th><th>漏洞</th><th>修复/防护</th><th>状态</th></tr></thead>
+  <tbody>
+  {% for item in data.loopholes %}
+    <tr><td>{{ item.severity }}</td><td>{{ item.question }}</td><td>{{ item.loophole }}</td><td>{{ item.fix_or_guardrail }}</td><td>{{ item.status }}</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% else %}
+<p class="empty">暂无漏洞审计记录。</p>
+{% endif %}

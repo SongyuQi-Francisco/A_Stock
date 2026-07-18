@@ -1,0 +1,180 @@
+{% extends "base.html" %}
+{% block heading %}Admin 用户{% endblock %}
+{% block content %}
+<section class="mode-hero">
+  <div>
+    <div class="eyebrow">Admin · local users</div>
+    <h2>本地用户管理</h2>
+    <p>{{ users.boundary }}</p>
+    <p class="muted-line">这是单用户本地审计面板，不做真实账号权限、密码或设备锁定。</p>
+  </div>
+  <div class="chip-row">
+    <a href="/api/admin/users">users API</a>
+    <a href="/admin/ai-matrix/history{% if data.selected_date %}?date={{ data.selected_date }}{% endif %}">AI历史</a>
+    <a href="/admin/subscription-payments{% if data.selected_date %}?date={{ data.selected_date }}{% endif %}">订阅核对</a>
+  </div>
+</section>
+
+<section class="summary-band">
+  <div class="metric">
+    <span>用户</span>
+    <strong>{{ users.total }}</strong>
+  </div>
+  <div class="metric">
+    <span>日志</span>
+    <strong>{{ logs.total }}</strong>
+  </div>
+  <div class="metric">
+    <span>模式</span>
+    <strong>local</strong>
+  </div>
+  <div class="metric">
+    <span>权限</span>
+    <strong>admin</strong>
+  </div>
+</section>
+
+<section class="layout">
+  <div class="panel wide">
+    <div class="panel-head">
+      <h2>创建账号</h2>
+      <span>local audit</span>
+    </div>
+    <form method="post" action="/admin/users/create-form" class="operation-form stacked">
+      <input type="hidden" name="redirect" value="/admin/users{% if data.selected_date %}?date={{ data.selected_date }}{% endif %}">
+      <label for="new-username">用户名</label>
+      <input id="new-username" name="username" placeholder="new-user">
+      <label for="new-display-name">显示名</label>
+      <input id="new-display-name" name="display_name" placeholder="本地用户">
+      <label for="new-expires-at">到期时间</label>
+      <input id="new-expires-at" name="expires_at" placeholder="YYYY-MM-DD HH:MM:SS">
+      <label for="new-device-limit">设备限制</label>
+      <input id="new-device-limit" name="device_limit" type="number" min="1" value="1">
+      <input type="hidden" name="is_active" value="false">
+      <label class="checkbox-label" for="new-is-active">
+        <input id="new-is-active" name="is_active" type="checkbox" value="true" checked>
+        active
+      </label>
+      <input type="hidden" name="is_admin" value="false">
+      <label class="checkbox-label" for="new-is-admin">
+        <input id="new-is-admin" name="is_admin" type="checkbox" value="true">
+        admin
+      </label>
+      <input type="hidden" name="is_permanent" value="false">
+      <label class="checkbox-label" for="new-is-permanent">
+        <input id="new-is-permanent" name="is_permanent" type="checkbox" value="true">
+        永久有效
+      </label>
+      <button type="submit">创建账号</button>
+    </form>
+    <p class="muted-line">创建账号只写入本地审计表，不开启真实密码、设备锁或远端权限。</p>
+  </div>
+
+  <div class="panel wide">
+    <div class="panel-head">
+      <h2>用户列表</h2>
+      <span>{{ users.total }}</span>
+    </div>
+    {% if users["items"] %}
+    <div class="table-scroll">
+      <table class="subscription-table">
+        <thead><tr><th>ID</th><th>用户名</th><th>角色</th><th>状态</th><th>到期/设备</th><th>AI会话</th><th>AI消息</th><th>剩余额度</th><th>入口</th></tr></thead>
+        <tbody>
+          {% for item in users["items"] %}
+          <tr>
+            <td>{{ item.id }}</td>
+            <td><strong>{{ item.username }}</strong><div class="muted-line">{{ item.display_name or "-" }}</div></td>
+            <td>{{ "admin" if item.is_admin else "user" }}</td>
+            <td>{{ "active" if item.is_active else "disabled" }}</td>
+            <td>{{ "永久" if item.is_permanent else item.expires_at or "-" }}<div class="muted-line">设备 {{ item.device_limit }}</div></td>
+            <td>{{ item.ai_history_session_count }}</td>
+            <td>{{ item.ai_history_message_count }}</td>
+            <td>{{ item.balance_points }}</td>
+            <td><a class="table-link" href="/admin/ai-matrix/history?user_id={{ item.id }}{% if data.selected_date %}&date={{ data.selected_date }}{% endif %}">历史</a></td>
+          </tr>
+          <tr>
+            <td colspan="9">
+              <form method="post" action="/admin/users/{{ item.id }}/update-form" class="operation-form compact">
+                <input type="hidden" name="redirect" value="/admin/users{% if data.selected_date %}?date={{ data.selected_date }}{% endif %}">
+                <label for="display-name-{{ item.id }}">编辑账号</label>
+                <input id="display-name-{{ item.id }}" name="display_name" value="{{ item.display_name or '' }}" placeholder="显示名">
+                <label for="expires-at-{{ item.id }}">到期时间</label>
+                <input id="expires-at-{{ item.id }}" name="expires_at" value="{{ item.expires_at or '' }}" placeholder="YYYY-MM-DD HH:MM:SS">
+                <label for="device-limit-{{ item.id }}">设备限制</label>
+                <input id="device-limit-{{ item.id }}" name="device_limit" type="number" min="1" value="{{ item.device_limit or 1 }}">
+                <input type="hidden" name="is_active" value="false">
+                <label class="checkbox-label" for="active-{{ item.id }}">
+                  <input id="active-{{ item.id }}" name="is_active" type="checkbox" value="true" {{ "checked" if item.is_active else "" }}>
+                  active
+                </label>
+                <input type="hidden" name="is_admin" value="false">
+                <label class="checkbox-label" for="admin-{{ item.id }}">
+                  <input id="admin-{{ item.id }}" name="is_admin" type="checkbox" value="true" {{ "checked" if item.is_admin else "" }}>
+                  admin
+                </label>
+                <input type="hidden" name="is_permanent" value="false">
+                <label class="checkbox-label" for="permanent-{{ item.id }}">
+                  <input id="permanent-{{ item.id }}" name="is_permanent" type="checkbox" value="true" {{ "checked" if item.is_permanent else "" }}>
+                  永久有效
+                </label>
+                <button type="submit">保存</button>
+              </form>
+              <div class="chip-row compact-chips spacer">
+                <form method="post" action="/admin/users/{{ item.id }}/reset-session-form" class="inline-form">
+                  <input type="hidden" name="redirect" value="/admin/users{% if data.selected_date %}?date={{ data.selected_date }}{% endif %}">
+                  <button type="submit">重置会话</button>
+                </form>
+                <form method="post" action="/admin/users/{{ item.id }}/reset-password-form" class="inline-form">
+                  <input type="hidden" name="redirect" value="/admin/users{% if data.selected_date %}?date={{ data.selected_date }}{% endif %}">
+                  <input name="note" placeholder="重置密码备注">
+                  <button type="submit">重置密码</button>
+                </form>
+                <form method="post" action="/admin/users/{{ item.id }}/set-permanent-form" class="inline-form">
+                  <input type="hidden" name="redirect" value="/admin/users{% if data.selected_date %}?date={{ data.selected_date }}{% endif %}">
+                  <button type="submit">设置永久有效</button>
+                </form>
+                <form method="post" action="/admin/users/{{ item.id }}/qimen-wallet-adjust-form" class="inline-form">
+                  <input type="hidden" name="redirect" value="/admin/users{% if data.selected_date %}?date={{ data.selected_date }}{% endif %}">
+                  <input name="points" type="number" step="1" placeholder="奇门加点">
+                  <input name="remark" placeholder="备注">
+                  <button type="submit">奇门加点</button>
+                </form>
+              </div>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <p class="empty">没有本地用户。</p>
+    {% endif %}
+  </div>
+
+  <div class="panel wide">
+    <div class="panel-head">
+      <h2>审计日志</h2>
+      <span>{{ logs.total }}</span>
+    </div>
+    {% if logs["items"] %}
+    <div class="table-scroll">
+      <table class="subscription-table">
+        <thead><tr><th>时间</th><th>动作</th><th>对象</th><th>备注</th></tr></thead>
+        <tbody>
+          {% for item in logs["items"] %}
+          <tr>
+            <td>{{ item.created_at }}</td>
+            <td>{{ item.action }}</td>
+            <td>{{ item.target_type }} / {{ item.target_id }}</td>
+            <td>{{ item.note or "-" }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <p class="empty">还没有本地 admin 日志。</p>
+    {% endif %}
+  </div>
+</section>
+{% endblock %}

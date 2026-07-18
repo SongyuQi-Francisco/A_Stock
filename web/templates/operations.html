@@ -1,0 +1,277 @@
+{% extends "base.html" %}
+{% block heading %}日常操作台{% endblock %}
+{% block content %}
+{% if not data.db_exists %}
+<section class="notice">
+  <strong>数据库还没有初始化。</strong>
+  <span>运行 <code>python3 tools/a_stock_harness.py init-db</code> 后再刷新。</span>
+</section>
+{% else %}
+<section class="summary-band">
+  <div class="metric">
+    <span>交易日</span>
+    <strong>{{ form.date or data.selected_date or "-" }}</strong>
+  </div>
+  <div class="metric">
+    <span>总闸门</span>
+    <strong class="{{ 'decision-allowed' if readiness and readiness.final_state == 'local_gate_allowed_wait_for_live_trigger' else 'decision-blocked' if readiness else 'decision-review' }}">
+      {{ readiness.final_state if readiness else "未审计" }}
+    </strong>
+  </div>
+  <div class="metric">
+    <span>买入前检查</span>
+    <strong>{{ readiness.pre_trade_check.decision if readiness and readiness.pre_trade_check else "not_checked" }}</strong>
+  </div>
+  <div class="metric">
+    <span>市场横向</span>
+    <strong>{{ market_context.market_context.rotation_signal.state if market_context and market_context.market_context.rotation_signal else "-" }}</strong>
+  </div>
+</section>
+
+<section class="layout single">
+  <div class="panel wide">
+    <div class="panel-head">
+      <h2>审计对象</h2>
+      <span>{{ form.symbol or form.agenda_id or form.card_id or "自动选择" }}</span>
+    </div>
+    <form class="operation-form" method="get" action="/operations">
+      <label for="op-date">交易日</label>
+      <input id="op-date" name="date" value="{{ form.date }}" placeholder="YYYY-MM-DD">
+      <input type="hidden" name="account" value="{{ form.account }}">
+      <label for="op-agenda">队列编号</label>
+      <input id="op-agenda" name="agenda_id" value="{{ form.agenda_id }}" placeholder="A20260615-001">
+      <label for="op-symbol">代码</label>
+      <input id="op-symbol" name="symbol" value="{{ form.symbol }}" placeholder="603629">
+      <label for="op-card">建仓卡</label>
+      <input id="op-card" name="card_id" value="{{ form.card_id }}" placeholder="C20260615-001">
+      <label for="op-action">动作</label>
+      <select id="op-action" name="action">
+        {% for option in ["买入", "卖出", "正T", "反T"] %}
+        <option value="{{ option }}" {{ "selected" if option == form.action else "" }}>{{ option }}</option>
+        {% endfor %}
+      </select>
+      <button type="submit">刷新审计</button>
+    </form>
+  </div>
+
+  {% if operation_error %}
+  <div class="notice">
+    <strong>{{ operation_name or "操作失败" }}</strong>
+    <span>{{ operation_error }}</span>
+  </div>
+  {% endif %}
+
+  {% if operation_result %}
+  <div class="panel wide">
+    <div class="panel-head">
+      <h2>{{ operation_name }}</h2>
+      <span>{{ operation_result.mode or operation_result.date or "-" }}</span>
+    </div>
+    <div class="rule-list">
+      {% if operation_result.write_back_target %}
+      <div><strong>写回位置</strong><span>{{ operation_result.write_back_target }}</span></div>
+      {% endif %}
+      {% if operation_result.next_step %}
+      <div><strong>下一步</strong><span>{{ operation_result.next_step }}</span></div>
+      {% endif %}
+      {% if operation_result.write_rule %}
+      <div><strong>规则</strong><span>{{ operation_result.write_rule }}</span></div>
+      {% endif %}
+      {% if operation_result.pre_trade_check %}
+      <div><strong>买入前检查</strong><span>{{ operation_result.pre_trade_check.decision }}：{{ operation_result.pre_trade_check.reason }}</span></div>
+      {% endif %}
+    </div>
+    <pre class="report-pre">{{ operation_json }}</pre>
+  </div>
+  {% endif %}
+
+  <div class="panel wide">
+    <div class="panel-head">
+      <h2>总闸门结果</h2>
+      <span>{{ readiness.input.agenda_id if readiness else "-" }}</span>
+    </div>
+    {% if readiness_error %}
+    <div class="notice">
+      <strong>审计不可用</strong>
+      <span>{{ readiness_error }}</span>
+    </div>
+    {% elif readiness %}
+    <div class="rule-list">
+      <div><strong>当前卡点</strong><span>{{ readiness.current_blocker }}</span></div>
+      <div><strong>下一步</strong><span>{{ readiness.next_command }}</span></div>
+      <div><strong>交易边界</strong><span>{{ readiness.trade_permission.scope }}</span></div>
+    </div>
+    <div class="step-grid">
+      {% for stage in readiness.stages %}
+      <div class="step-card">
+        <span>{{ loop.index }}</span>
+        <strong>{{ stage.name }}</strong>
+        <em>{{ stage.status }}</em>
+      </div>
+      {% endfor %}
+    </div>
+    {% if readiness.forbidden_shortcuts %}
+    <div class="spacer"></div>
+    <table>
+      <thead><tr><th>禁止捷径</th></tr></thead>
+      <tbody>
+      {% for item in readiness.forbidden_shortcuts[:6] %}
+        <tr><td>{{ item }}</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    {% endif %}
+    {% else %}
+    <p class="empty">请选择交易日后刷新。</p>
+    {% endif %}
+  </div>
+
+  <div class="panel wide">
+    <div class="panel-head">
+      <h2>日常链路</h2>
+      <span>线索到交易</span>
+    </div>
+    <div class="operation-links">
+      <a href="/discovery?date={{ form.date }}&account={{ form.account|urlencode }}">线索/研究队列</a>
+      <a href="/research-packet?date={{ form.date }}&account={{ form.account|urlencode }}&agenda_id={{ form.agenda_id }}&symbol={{ form.symbol }}">证据包</a>
+      <a href="/official-refresh?date={{ form.date }}&account={{ form.account|urlencode }}&agenda_id={{ form.agenda_id }}&symbol={{ form.symbol }}">官方刷新</a>
+      <a href="/research-decision?date={{ form.date }}&account={{ form.account|urlencode }}&agenda_id={{ form.agenda_id }}&symbol={{ form.symbol }}">证据判定</a>
+      <a href="/pre-trade-check?date={{ form.date }}&account={{ form.account|urlencode }}&symbol={{ form.symbol }}&action={{ form.action }}">买入前检查</a>
+      <a href="/rotation?date={{ form.date }}&account={{ form.account|urlencode }}">市场轮动</a>
+    </div>
+  </div>
+
+  <div class="panel wide">
+    <div class="panel-head">
+      <h2>证据写回</h2>
+      <span>{{ form.agenda_id or form.symbol or "-" }}</span>
+    </div>
+    <form class="operation-form stacked" method="post" action="/operations/record-evidence">
+      <input type="hidden" name="date" value="{{ form.date }}">
+      <input type="hidden" name="account" value="{{ form.account }}">
+      <input type="hidden" name="agenda_id" value="{{ form.agenda_id }}">
+      <input type="hidden" name="symbol" value="{{ form.symbol }}">
+      <input type="hidden" name="card_id" value="{{ form.card_id }}">
+      <input type="hidden" name="action" value="{{ form.action }}">
+      <label for="ev-id">证据编号</label>
+      <input id="ev-id" name="evidence_id" placeholder="E01" required>
+      <label for="ev-status">状态</label>
+      <select id="ev-status" name="status" required>
+        {% for status in ["confirmed", "contradicted", "route_limited", "missing"] %}
+        <option value="{{ status }}">{{ status }}</option>
+        {% endfor %}
+      </select>
+      <label for="ev-title">来源标题</label>
+      <input id="ev-title" name="source_title" placeholder="公告/财报/交易所问答标题">
+      <label for="ev-url">来源路径</label>
+      <input id="ev-url" name="source_path_or_url" placeholder="URL 或本地路径">
+      <label for="ev-finding">关键发现</label>
+      <input id="ev-finding" name="key_finding" placeholder="这条证据确认或否定了什么">
+      <label for="ev-impact">影响</label>
+      <input id="ev-impact" name="impact" placeholder="如何影响建仓卡或行动计划">
+      <label for="ev-route">官方路线</label>
+      <input id="ev-route" name="attempt_route" placeholder="CNINFO / 交易所 / 公司官网">
+      <label for="ev-error">路线错误</label>
+      <input id="ev-error" name="route_error" placeholder="查不到时记录原因">
+      <button type="submit">写入证据</button>
+    </form>
+  </div>
+
+  <div class="panel wide">
+    <div class="panel-head">
+      <h2>建仓卡与计划</h2>
+      <span>草稿不是交易许可</span>
+    </div>
+    <div class="operation-columns">
+      <form class="mini-form" method="post" action="/operations/entry-card-draft">
+        <input type="hidden" name="date" value="{{ form.date }}">
+        <input type="hidden" name="account" value="{{ form.account }}">
+        <input type="hidden" name="agenda_id" value="{{ form.agenda_id }}">
+        <input type="hidden" name="symbol" value="{{ form.symbol }}">
+        <input type="hidden" name="card_id" value="{{ form.card_id }}">
+        <input type="hidden" name="action" value="{{ form.action }}">
+        <strong>建仓卡</strong>
+        <label><input type="checkbox" name="write"> 写入建仓卡表</label>
+        <button type="submit">生成</button>
+      </form>
+      <form class="mini-form" method="post" action="/operations/action-plan-draft">
+        <input type="hidden" name="date" value="{{ form.date }}">
+        <input type="hidden" name="account" value="{{ form.account }}">
+        <input type="hidden" name="agenda_id" value="{{ form.agenda_id }}">
+        <input type="hidden" name="symbol" value="{{ form.symbol }}">
+        <input type="hidden" name="card_id" value="{{ form.card_id }}">
+        <input type="hidden" name="action" value="{{ form.action }}">
+        <strong>行动计划草稿</strong>
+        <label><input type="checkbox" name="write"> 写入行动计划表</label>
+        <button type="submit">生成</button>
+      </form>
+      <form class="mini-form" method="post" action="/operations/market-context">
+        <input type="hidden" name="date" value="{{ form.date }}">
+        <input type="hidden" name="account" value="{{ form.account }}">
+        <input type="hidden" name="agenda_id" value="{{ form.agenda_id }}">
+        <input type="hidden" name="symbol" value="{{ form.symbol }}">
+        <input type="hidden" name="card_id" value="{{ form.card_id }}">
+        <input type="hidden" name="action" value="{{ form.action }}">
+        <strong>市场横向</strong>
+        <label><input type="checkbox" name="write"> 写入市场上下文</label>
+        <label><input type="checkbox" name="run_rotation"> 轮动采样</label>
+        <button type="submit">生成</button>
+      </form>
+    </div>
+  </div>
+
+  <div class="panel wide">
+    <div class="panel-head">
+      <h2>补实买入观察计划</h2>
+      <span>{{ form.card_id or "需要 approved 建仓卡" }}</span>
+    </div>
+    <form class="operation-form stacked" method="post" action="/operations/complete-action-plan">
+      <input type="hidden" name="date" value="{{ form.date }}">
+      <input type="hidden" name="account" value="{{ form.account }}">
+      <input type="hidden" name="agenda_id" value="{{ form.agenda_id }}">
+      <input type="hidden" name="symbol" value="{{ form.symbol }}">
+      <input type="hidden" name="action" value="{{ form.action }}">
+      <label for="plan-card">建仓卡</label>
+      <input id="plan-card" name="card_id" value="{{ form.card_id }}" placeholder="C20260615-001" required>
+      <label for="plan-trigger">触发条件</label>
+      <input id="plan-trigger" name="trigger_condition" placeholder="具体盘中触发，不写模糊判断" required>
+      <label for="plan-range">价格/指标区间</label>
+      <input id="plan-range" name="price_or_indicator_range" placeholder="具体价格、均线、量比或成交条件" required>
+      <label for="plan-limit">仓位上限</label>
+      <input id="plan-limit" name="position_limit" placeholder="不超过总资产2%，首笔100股" required>
+      <label for="plan-invalid">失效条件</label>
+      <input id="plan-invalid" name="invalidation" placeholder="跌破某价/证据被证伪/板块转弱" required>
+      <label for="plan-forbid">禁止条件</label>
+      <input id="plan-forbid" name="forbidden_conditions" placeholder="禁止追高，禁止二手信息刺激买入" required>
+      <label for="plan-base">底仓保护</label>
+      <input id="plan-base" name="base_position_protection" value="不动用底仓；新增买入不影响既有风控线。">
+      <label for="plan-gap">证据缺口</label>
+      <input id="plan-gap" name="evidence_gap" value="无新增证据缺口；若盘中出现新证据冲突则立即停止。">
+      <label for="plan-watch">明日关注</label>
+      <input id="plan-watch" name="tomorrow_watch" placeholder="竞价、成交、板块强度、分时均线">
+      <button type="submit">补实计划</button>
+    </form>
+  </div>
+
+  {% if market_context %}
+  <div class="panel wide">
+    <div class="panel-head">
+      <h2>市场横向摘要</h2>
+      <span>{{ market_context.mode }} · {{ market_context.date }}</span>
+    </div>
+    <div class="rule-grid">
+      <div><strong>{{ market_context.market_context.a_share_horizontal.active_position_count }}</strong><span>持仓数量</span></div>
+      <div><strong>{{ market_context.market_context.rotation_signal.state or "-" }}</strong><span>轮动状态</span></div>
+      <div><strong>{{ market_context.market_context.tomorrow_operation_bias }}</strong><span>明日偏向</span></div>
+      <div><strong>{{ market_context.market_context.us_mapping.use }}</strong><span>美股映射边界</span></div>
+    </div>
+  </div>
+  {% elif market_context_error %}
+  <div class="notice">
+    <strong>市场横向不可用</strong>
+    <span>{{ market_context_error }}</span>
+  </div>
+  {% endif %}
+</section>
+{% endif %}
+{% endblock %}

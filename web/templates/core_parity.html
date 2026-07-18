@@ -1,0 +1,212 @@
+{% extends "base.html" %}
+{% block heading %}核心功能完成度{% endblock %}
+{% block body_class %}core-parity-page{% endblock %}
+{% block nav_links %}
+  {% set date_param = "?date=" ~ data.selected_date if data is defined and data.selected_date else "" %}
+  <a href="/core-parity{{ date_param }}">核心审计</a>
+  <a href="/market{{ date_param }}">大盘情绪</a>
+  <a href="/sectors{{ date_param }}">行业资金</a>
+  <a href="/screener{{ date_param }}{% if date_param %}&{% else %}?{% endif %}source_pool=quant_factor_snapshots">因子选股</a>
+  <a href="/watchlist{{ date_param }}">观察池</a>
+  <a href="/positions{{ date_param }}">实盘信息</a>
+  <a href="/plans{{ date_param }}">次日计划</a>
+  <a href="/pre-trade-check{{ date_param }}">交易闸门</a>
+{% endblock %}
+{% block content %}
+<section class="panel wide core-summary-panel">
+  <div>
+    <h2>只看当前七个核心功能</h2>
+    <p>{{ audit.boundary }}</p>
+    <form class="core-materialize-form" method="post" action="/core-parity/materialize">
+      <input type="hidden" name="date" value="{{ audit.selected_date or data.selected_date or '' }}">
+      <input type="hidden" name="external" value="false">
+      <input type="hidden" name="max_symbols" value="50">
+      <button type="submit">刷新核心快照</button>
+      <span>写入量化筛选运行、自选行情快照和行业资金流观察。</span>
+    </form>
+    <form class="core-materialize-form compact" method="post" action="/core-parity/materialize">
+      <input type="hidden" name="date" value="{{ audit.selected_date or data.selected_date or '' }}">
+      <input type="hidden" name="external" value="true">
+      <input type="hidden" name="max_symbols" value="50">
+      <input type="hidden" name="industry_page_size" value="200">
+      <input type="hidden" name="industry_max_pages" value="0">
+      <button class="secondary" type="submit">联网刷新行业/自选</button>
+      <span>全市场行业聚合；仍只做观察核验。</span>
+    </form>
+  </div>
+  <div class="core-summary-grid">
+    <article class="core-summary-card">
+      <span>功能总数</span>
+      <strong>{{ audit.summary.total }}</strong>
+      <em>账户日 {{ audit.selected_date or "-" }} · 行情日 {{ audit.market_effective_date or audit.selected_date or "-" }}</em>
+    </article>
+    <article class="core-summary-card status-persisted">
+      <span>已落库可用</span>
+      <strong>{{ audit.summary.persisted }}</strong>
+      <em>可按数据库证据回看</em>
+    </article>
+    <article class="core-summary-card status-partial">
+      <span>部分可用</span>
+      <strong>{{ audit.summary.partial }}</strong>
+      <em>入口已在，但数据源或结构不完整</em>
+    </article>
+    <article class="core-summary-card status-missing_core">
+      <span>缺核心能力</span>
+      <strong>{{ audit.summary.missing_core }}</strong>
+      <em>不能标成完整复刻</em>
+    </article>
+  </div>
+</section>
+
+<section class="panel wide core-db-panel">
+    <div class="section-head">
+      <div>
+        <h2>数据库持久化证据</h2>
+      <p class="muted-line">主库已读取，当前只核验七项核心投资辅助能力。</p>
+      </div>
+      <span class="state-badge status-{{ 'validated' if audit.db.exists else 'missing' }}">{{ "主库已读取" if audit.db.exists else "主库缺失" }}</span>
+    </div>
+  <div class="table-wrap">
+    <table class="core-db-table">
+      <thead>
+        <tr>
+          <th>能力</th>
+          <th>落库范围</th>
+          <th>总行数</th>
+          <th>当前日</th>
+          <th>状态</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for item in audit.db_evidence %}
+        <tr>
+          <td>{{ item.purpose }}</td>
+          <td>{{ "按交易日回看" if item.selected_rows is not none else "结构配置/长期记录" }}</td>
+          <td>{{ item.total_rows }}</td>
+          <td>{% if item.selected_rows is not none %}{{ item.selected_rows }}{% else %}-{% endif %}</td>
+          <td><span class="state-badge status-{{ 'validated' if item.status == 'persisted' else 'missing' }}">{{ item.status_label }}</span></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section class="core-feature-grid">
+  {% for feature in audit.features %}
+  <article class="core-feature-card status-{{ feature.status }}">
+    <header>
+      <div>
+        <span>{{ feature.status_label }}</span>
+        <h2>{{ feature.name }}</h2>
+      </div>
+      <strong>{{ loop.index }}/{{ audit.summary.total }}</strong>
+    </header>
+    <p class="core-current">{{ feature.current }}</p>
+    <dl class="core-feature-facts">
+      <div>
+        <dt>目标</dt>
+        <dd>{{ feature.target }}</dd>
+      </div>
+      <div>
+        <dt>数据状态</dt>
+        <dd>{{ feature.db_tables|length }} 组证据纳入审计</dd>
+      </div>
+    </dl>
+    <div class="core-feature-columns">
+      <div>
+        <h3>证据</h3>
+        <ul>
+          {% for text in feature.evidence %}
+          <li>{{ text }}</li>
+          {% endfor %}
+        </ul>
+      </div>
+      <div>
+        <h3>缺口</h3>
+        {% if feature.gaps %}
+        <ul>
+          {% for text in feature.gaps %}
+          <li>{{ text }}</li>
+          {% endfor %}
+        </ul>
+        {% else %}
+        <p>当前未发现核心持久化缺口。</p>
+        {% endif %}
+      </div>
+      <div>
+        <h3>下一步</h3>
+        <ul>
+          {% for text in feature.next_steps %}
+          <li>{{ text }}</li>
+          {% endfor %}
+        </ul>
+      </div>
+    </div>
+    <div class="core-route-row">
+      {% set route_names = {
+        "/screener": "因子选股",
+        "/selection-observation": "选股观察",
+        "/market": "大盘情绪",
+        "/rotation": "轮动状态",
+        "/sectors": "行业资金",
+        "/watchlist": "观察池",
+        "/positions": "实盘信息",
+        "/trades": "成交复盘",
+        "/plans": "次日计划",
+        "/pre-trade-check": "交易闸门"
+      } %}
+      {% for route in feature.routes %}
+      {% if not route.startswith("/api/") %}
+      <a href="{{ route }}{% if route == '/screener' %}?source_pool=quant_factor_snapshots{% if data.selected_date %}&date={{ data.selected_date }}{% endif %}{% elif data.selected_date and '?' not in route %}?date={{ data.selected_date }}{% endif %}">{{ route_names.get(route, "打开功能") }}</a>
+      {% endif %}
+      {% endfor %}
+    </div>
+  </article>
+  {% endfor %}
+</section>
+
+<section class="panel wide core-watchlist-panel">
+  <div class="section-head">
+    <div>
+      <h2>观察池分层快照</h2>
+      <p class="muted-line">优先级和行业板块来自数据库中的观察池字段。</p>
+    </div>
+    <a class="mode-cta secondary" href="/watchlist{% if data.selected_date %}?date={{ data.selected_date }}{% endif %}">打开观察池</a>
+  </div>
+  <div class="core-chip-row">
+    {% for item in audit.watchlist_breakdown.priorities %}
+    <span>{{ item.name }}：{{ item.count }}</span>
+    {% endfor %}
+    {% for item in audit.watchlist_breakdown.buckets %}
+    <span>{{ item.name }}：{{ item.count }}</span>
+    {% endfor %}
+  </div>
+  <div class="table-wrap">
+    <table class="core-db-table">
+      <thead>
+        <tr>
+          <th>标的</th>
+          <th>分组</th>
+          <th>优先级</th>
+          <th>行业/板块</th>
+          <th>状态</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for item in audit.watchlist_breakdown["items"] %}
+        <tr>
+          <td>{{ item.symbol }} {{ item.name }}</td>
+          <td>{{ item.group_name }}</td>
+          <td>{{ item.priority }}</td>
+          <td>{{ item.bucket }}</td>
+          <td>{{ item.watch_status }} / {{ item.evidence_state }}</td>
+        </tr>
+        {% else %}
+        <tr><td colspan="5">暂无观察池标的。</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endblock %}

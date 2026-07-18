@@ -1,0 +1,217 @@
+{% extends "base.html" %}
+{% block heading %}{{ data.item.symbol or "-" }} {{ data.item.name or "未命名建议" }}{% endblock %}
+{% block content %}
+<section class="detail-layout">
+  <div class="detail-head">
+    <a class="back-link" href="{{ data.source.back_url }}">返回{{ data.source.title }}</a>
+    <div class="mode-switch" aria-label="教学显示级别">
+      <a class="{{ 'active' if level == 'beginner' else '' }}" href="/advice/{{ data.kind }}/{{ data.item.id }}?level=beginner">新手</a>
+      <a class="{{ 'active' if level == 'standard' else '' }}" href="/advice/{{ data.kind }}/{{ data.item.id }}?level=standard">标准</a>
+      <a class="{{ 'active' if level == 'brief' else '' }}" href="/advice/{{ data.kind }}/{{ data.item.id }}?level=brief">简洁</a>
+    </div>
+  </div>
+
+  <section class="panel wide advice-hero">
+    <div>
+      <div class="eyebrow">{{ data.source.title }}</div>
+      <h2>{{ data.item.action or data.item.action_plan or data.fields.trade_status or "观察" }}</h2>
+      <p>{{ data.fields.logic_summary or data.item.trigger_condition or data.item.selected_reason or "暂无逻辑说明。" }}</p>
+    </div>
+    <div class="badge-stack">
+      <span>原因：{{ data.fields.reason_category or "-" }}</span>
+      <span>风险：{{ data.item.risk_level or data.fields.evidence_status or "-" }}</span>
+      <span>状态：{{ data.item.status or data.item.execution_status or data.fields.trade_status or "-" }}</span>
+    </div>
+  </section>
+
+  {% if data.fields.research_check %}
+  <section class="panel wide">
+    <div class="panel-head">
+      <h2>板块/调研校验</h2>
+      <span>{{ data.fields.research_check.research_status or "未标记" }}</span>
+    </div>
+    <div class="rule-list">
+      <div><strong>板块定位</strong><span>{{ data.fields.research_check.sector or "-" }}</span></div>
+      <div><strong>来源类型</strong><span>{{ data.fields.research_check.sector_source_type or "-" }}</span></div>
+      <div><strong>置信度</strong><span>{{ data.fields.research_check.sector_confidence or "-" }}</span></div>
+      <div><strong>未解决缺口</strong><span>{{ (data.fields.research_check.unresolved_gaps or []) | join("；") }}</span></div>
+    </div>
+    {% if data.fields.research_check.sources %}
+    <table>
+      <thead><tr><th>来源</th><th>检查时间</th><th>关键结论</th></tr></thead>
+      <tbody>
+        {% for source in data.fields.research_check.sources %}
+        <tr>
+          <td>{{ source.title or source.path_or_url }}</td>
+          <td>{{ source.checked_at or "-" }}</td>
+          <td>{{ source.key_finding or "-" }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% endif %}
+  </section>
+  {% endif %}
+
+  <section class="layout">
+    <div class="panel">
+      <div class="panel-head"><h2>明日先看什么</h2></div>
+      <p class="lead-text">{{ data.fields.tomorrow_watch or data.item.trigger_condition or "暂无关注信息。" }}</p>
+      <div class="rule-list">
+        <div><strong>触发条件</strong><span>{{ data.item.trigger_condition or data.fields.trigger_condition or "-" }}</span></div>
+        <div><strong>价格或指标</strong><span>{{ data.item.price_or_indicator_range or data.fields.price_or_indicator_range or "-" }}</span></div>
+        <div><strong>仓位上限</strong><span>{{ data.item.position_limit or data.fields.position_limit or "-" }}</span></div>
+        <div><strong>底仓保护</strong><span>{{ data.item.base_position_protection or data.fields.base_position_protection or "-" }}</span></div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-head"><h2>账户上下文</h2></div>
+      <div class="metric-grid compact">
+        <div><span>持仓数量</span><strong>{{ data.position_snapshot.quantity }}</strong></div>
+        <div><span>可用股份</span><strong>{{ data.position_snapshot.available_quantity }}</strong></div>
+        <div><span>成本价</span><strong>{{ data.position_snapshot.cost_price }}</strong></div>
+        <div><span>现价</span><strong>{{ data.position_snapshot.current_price }}</strong></div>
+        <div><span>浮盈亏</span><strong>{{ data.position_snapshot.pnl }}</strong></div>
+        <div><span>盈亏率</span><strong>{{ data.position_snapshot.pnl_ratio }}</strong></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="panel wide">
+    <div class="panel-head">
+      <h2>模拟盘中数据</h2>
+      <span>训练用，不是实时行情</span>
+    </div>
+    <table>
+      <thead><tr><th>阶段</th><th>模拟观测</th><th>代表含义</th><th>你该做什么</th></tr></thead>
+      <tbody>
+        {% for row in data.simulated_observations %}
+        <tr>
+          <td>{{ row.stage }}</td>
+          <td>{{ row.data }}</td>
+          <td>{{ row.meaning }}</td>
+          <td>{{ row.next_step }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </section>
+
+  {% if data.fields.trade_nodes %}
+  <section class="panel wide">
+    <div class="panel-head">
+      <h2>关键买卖节点</h2>
+      <span>按条件执行</span>
+    </div>
+    <table>
+      <thead><tr><th>节点</th><th>观察信号</th><th>价格或指标</th><th>动作</th><th>数量</th><th>取消条件</th></tr></thead>
+      <tbody>
+        {% for node in data.fields.trade_nodes %}
+        <tr>
+          <td>{{ node.node or node.stage or "-" }}</td>
+          <td>{{ node.signal or node.watch or "-" }}</td>
+          <td>{{ node.price_or_indicator or node.price_range or "-" }}</td>
+          <td>{{ node.action or "-" }}</td>
+          <td>{{ node.quantity or node.position or "-" }}</td>
+          <td>{{ node.cancel_if or node.invalidation or "-" }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </section>
+  {% endif %}
+
+  <section class="layout">
+    <div class="panel">
+      <div class="panel-head"><h2>分支决策点</h2></div>
+      {% if data.fields.decision_points %}
+      <div class="decision-list">
+        {% for point in data.fields.decision_points %}
+        <div>
+          <strong>{{ loop.index }}. {{ point.factor }}</strong>
+          <span>观察：{{ point.watch }}</span>
+          <span>成立：{{ point.if_yes }}</span>
+          <span>不成立：{{ point.if_no }}</span>
+          <em>动作：{{ point.action }}</em>
+        </div>
+        {% endfor %}
+      </div>
+      {% else %}
+      <p class="empty">暂无分支决策点。</p>
+      {% endif %}
+    </div>
+
+    <div class="panel">
+      <div class="panel-head"><h2>执行步骤</h2></div>
+      {% if data.fields.execution_steps %}
+      <ol class="step-list">
+        {% for step in data.fields.execution_steps %}
+        <li>{{ step }}</li>
+        {% endfor %}
+      </ol>
+      {% else %}
+      <p class="empty">暂无执行步骤。</p>
+      {% endif %}
+    </div>
+  </section>
+
+  <section class="layout">
+    <div class="panel">
+      <div class="panel-head"><h2>不能做什么</h2></div>
+      <div class="rule-list">
+        <div><strong>失效条件</strong><span>{{ data.item.invalidation or data.fields.invalidation or "-" }}</span></div>
+        <div><strong>禁止操作</strong><span>{{ data.item.forbidden_conditions or data.fields.forbidden_conditions or "-" }}</span></div>
+        <div><strong>证据缺口</strong><span>{{ data.item.evidence_gap or data.fields.evidence_gap or "-" }}</span></div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-head"><h2>最近成交</h2></div>
+      {% if data.trades %}
+      <table>
+        <thead><tr><th>时间</th><th>方向</th><th>价格</th><th>数量</th></tr></thead>
+        <tbody>
+          {% for trade in data.trades %}
+          <tr><td>{{ trade.trade_time }}</td><td>{{ trade.side }}</td><td>{{ trade.price or "-" }}</td><td>{{ trade.quantity or "-" }}</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      {% else %}
+      <p class="empty">暂无该标的成交记录。</p>
+      {% endif %}
+    </div>
+  </section>
+
+  {% if terms %}
+  <section class="panel wide">
+    <div class="panel-head"><h2>术语翻译</h2><span>{{ "可切换到简洁模式隐藏" if level == "beginner" else "标准解释" }}</span></div>
+    <div class="term-grid">
+      {% for term in terms %}
+      <div>
+        <strong>{{ term.term }}</strong>
+        <span>{{ term.explanation }}</span>
+      </div>
+      {% endfor %}
+    </div>
+  </section>
+  {% endif %}
+
+  <section class="panel wide">
+    <div class="panel-head"><h2>漏洞审计提醒</h2></div>
+    {% if data.loopholes %}
+    <ul class="action-list">
+      {% for item in data.loopholes[:4] %}
+      <li>
+        <strong>{{ item.severity or "未分级" }}</strong>
+        <span>{{ item.loophole }}</span>
+        <em>{{ item.fix_or_guardrail }}</em>
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    <p class="empty">暂无漏洞审计。</p>
+    {% endif %}
+  </section>
+</section>
+{% endblock %}

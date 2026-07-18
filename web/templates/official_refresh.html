@@ -1,0 +1,104 @@
+{% extends "base.html" %}
+{% block heading %}官方刷新记录单{% endblock %}
+{% block content %}
+<section class="layout single">
+  <div class="panel wide">
+    <div class="panel-head">
+      <h2>选择研究问题</h2>
+      <span>{{ form.date or data.selected_date or "-" }}</span>
+    </div>
+    <form class="check-form" method="get" action="/official-refresh">
+      <label for="refresh-date">交易日</label>
+      <input id="refresh-date" name="date" value="{{ form.date }}" placeholder="YYYY-MM-DD">
+      <label for="refresh-agenda">队列编号</label>
+      <input id="refresh-agenda" name="agenda_id" value="{{ form.agenda_id }}" placeholder="A20260615-001">
+      <label for="refresh-symbol">代码</label>
+      <input id="refresh-symbol" name="symbol" value="{{ form.symbol }}" placeholder="603629">
+      <label for="refresh-status">默认状态</label>
+      <select id="refresh-status" name="default_status">
+        {% for status in ["missing", "route_limited"] %}
+        <option value="{{ status }}" {{ "selected" if form.default_status == status else "" }}>{{ status }}</option>
+        {% endfor %}
+      </select>
+      <button type="submit">生成</button>
+    </form>
+    {% if error %}
+    <div class="notice check-error">
+      <strong>无法生成</strong>
+      <span>{{ error }}</span>
+    </div>
+    {% endif %}
+  </div>
+
+  {% if sheet %}
+  {% set item = sheet.agenda_item %}
+  <div class="panel wide">
+    <div class="panel-head">
+      <h2>{{ item.symbol }} {{ item.name }}</h2>
+      <span>{{ sheet.official_refresh_tasks|length }} 项官方刷新</span>
+    </div>
+    <div class="rule-list">
+      <div><strong>写回位置</strong><span>{{ sheet.write_back_target }}</span></div>
+      <div><strong>默认状态</strong><span>{{ sheet.default_status }}</span></div>
+      {% for instruction in sheet.instructions %}
+      <div><strong>规则</strong><span>{{ instruction }}</span></div>
+      {% endfor %}
+    </div>
+  </div>
+
+  <div class="panel wide">
+    <div class="panel-head">
+      <h2>路线尝试</h2>
+      <span>{{ sheet.official_refresh_tasks|length }} 项</span>
+    </div>
+    {% if sheet.official_refresh_tasks %}
+    <div class="table-scroll">
+    <table>
+      <thead>
+        <tr><th>编号</th><th>证据</th><th>路线助手</th><th>失败策略</th></tr>
+      </thead>
+      <tbody>
+      {% for task in sheet.official_refresh_tasks %}
+        {% set result = sheet.evidence_results[loop.index0] %}
+        <tr>
+          <td>{{ task.refresh_id }}</td>
+          <td>{{ task.evidence_id }} · {{ task.evidence }}</td>
+          <td>
+            {% for attempt in result.official_refresh_attempts %}
+            <div>
+              <strong>{{ attempt.authority_rank }}. {{ attempt.official_platform }}</strong>
+              <span>{{ attempt.route }}</span>
+              <div class="muted-line">{{ attempt.search_query }}</div>
+              <div>
+                {% if attempt.primary_url %}
+                <a class="table-link" href="{{ attempt.primary_url }}" target="_blank" rel="noreferrer">主入口</a>
+                {% endif %}
+                {% if attempt.fallback_url %}
+                <a class="table-link" href="{{ attempt.fallback_url }}" target="_blank" rel="noreferrer">备用入口</a>
+                {% endif %}
+              </div>
+              <div class="muted-line">{{ attempt.check_rule }}</div>
+            </div>
+            {% endfor %}
+          </td>
+          <td>{{ task.failure_policy }}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    </div>
+    {% else %}
+    <p class="empty">当前研究问题没有强制官方刷新任务。</p>
+    {% endif %}
+  </div>
+
+  <div class="panel wide">
+    <div class="panel-head">
+      <h2>写回草稿</h2>
+      <span>{{ sheet.evidence_results|length }} 条 evidence_results</span>
+    </div>
+    <pre class="report-pre">{{ sheet_json }}</pre>
+  </div>
+  {% endif %}
+</section>
+{% endblock %}

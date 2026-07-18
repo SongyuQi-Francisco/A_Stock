@@ -1,0 +1,79 @@
+{% extends "base.html" %}
+{% block heading %}投资模式{% endblock %}
+{% block content %}
+{% if not report.exists %}
+<section class="notice">
+  <strong>模式报告还没有生成。</strong>
+  <span>缺少文件：<code>{{ report.path }}</code></span>
+</section>
+{% else %}
+<section class="mode-hero">
+  <div>
+    <div class="eyebrow">Mode v0.1</div>
+    <h2>{{ report.title }}</h2>
+    <p>把 6.12 实盘复盘、仓位纪律和后续建仓规则合并到同一个看板入口。这里是交易前先看的总闸，不是自动交易指令。</p>
+  </div>
+  <a class="mode-cta" href="/days/2026-06-12">查看 6.12 档案</a>
+</section>
+
+<section class="summary-band mode-band">
+  <div class="metric">
+    <span>目标</span>
+    <strong>50% / 15%</strong>
+  </div>
+  <div class="metric">
+    <span>组合总闸</span>
+    <strong>先控回撤</strong>
+  </div>
+  <div class="metric">
+    <span>当前动作</span>
+    <strong>同步账户/成交后完成风险复核</strong>
+  </div>
+  <div class="metric">
+    <span>报告更新时间</span>
+    <strong>{{ report.updated_at }}</strong>
+  </div>
+</section>
+
+<section class="layout">
+  <div class="panel wide">
+    <div class="panel-head">
+      <h2>执行总闸</h2>
+      <span>盘前先过</span>
+    </div>
+    <div class="rule-grid">
+      <div>
+        <strong>OPERATIONAL_RESEARCH_ONLY</strong>
+        <span>当前只作研究观察或防御风险复核，不生成新增风险动作。</span>
+      </div>
+      <div>
+        <strong>同步账户与成交</strong>
+        <span>先同步当日账户/成交，再判断风险；当前不输出总仓位动作。</span>
+      </div>
+      <div>
+        <strong>完成风险闸门</strong>
+        <span>复核账户新鲜度、组合风险和 T+1；交易许可=false，仓位许可=0。</span>
+      </div>
+      <div>
+        <strong>G0-G6 过门</strong>
+        <span>题材、公司证据、价格与风控只形成研究结论，不构成交易许可。</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="panel wide">
+    <div class="panel-head">
+      <h2>完整报告</h2>
+      <span>Markdown 原文</span>
+    </div>
+    <p class="muted-line">来源：<code>{{ report.path }}</code></p>
+    {% if data.operational_research_only %}
+    <pre class="report-pre">{{ data.operational_boundary }}
+历史模式报告保留在本地文件中；研究观察模式不把旧仓位目标作为当前动作展示。</pre>
+    {% else %}
+    <pre class="report-pre">{{ report.text }}</pre>
+    {% endif %}
+  </div>
+</section>
+{% endif %}
+{% endblock %}

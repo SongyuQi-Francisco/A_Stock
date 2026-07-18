@@ -1,0 +1,12 @@
+{% if data.screenshot_facts %}
+<table>
+  <thead><tr><th>批次</th><th>类型</th><th>标的</th><th>置信度</th><th>不可确认字段</th><th>备注</th></tr></thead>
+  <tbody>
+  {% for item in data.screenshot_facts %}
+    <tr><td>{{ item.batch_id }}</td><td>{{ item.screenshot_type }}</td><td>{{ item.symbols_json }}</td><td>{{ item.confidence or "-" }}</td><td>{{ item.unclear_fields_json }}</td><td>{{ item.source_note or "-" }}</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% else %}
+<p class="empty">暂无截图识别台账。</p>
+{% endif %}

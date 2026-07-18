@@ -1,0 +1,72 @@
+{% extends "base.html" %}
+{% block heading %}登录{% endblock %}
+{% block content %}
+<section class="mode-hero">
+  <div>
+    <div class="eyebrow">Login · local single user</div>
+    <h2>本地登录</h2>
+    <p>{{ auth.boundary }}</p>
+    <p class="muted-line">对照 aiwuchuan 的登录入口；这里不校验远端密码，也不保存真实 token。</p>
+  </div>
+  <div class="chip-row">
+    <a href="/api/verify-token">auth API</a>
+    <a href="/verify-token{% if data.selected_date %}?date={{ data.selected_date }}{% endif %}">验证状态</a>
+    <a href="/subscription-account-points{% if data.selected_date %}?date={{ data.selected_date }}{% endif %}">订阅账号</a>
+  </div>
+</section>
+
+<section class="summary-band">
+  <div class="metric">
+    <span>当前账号</span>
+    <strong>{{ auth.username }}</strong>
+  </div>
+  <div class="metric">
+    <span>权限</span>
+    <strong>{{ "admin" if auth.is_admin else "user" }}</strong>
+  </div>
+  <div class="metric">
+    <span>AI额度</span>
+    <strong>{{ auth.account.ai_matrix_balance.remaining_points }}</strong>
+  </div>
+  <div class="metric">
+    <span>奇门点数</span>
+    <strong>{{ auth.account.qimen_balance.balance_points }}</strong>
+  </div>
+</section>
+
+<section class="layout">
+  <div class="panel wide">
+    <div class="panel-head">
+      <h2>登录表单</h2>
+      <span>{{ auth.auth_mode }}</span>
+    </div>
+    <form class="settings-form" method="post" action="/login">
+      {% if data.selected_date %}<input type="hidden" name="date" value="{{ data.selected_date }}">{% endif %}
+      {% if redirect %}<input type="hidden" name="redirect" value="{{ redirect }}">{% endif %}
+      <label for="login-username">用户名</label>
+      <input id="login-username" name="username" value="{{ auth.username }}" autocomplete="username">
+      <label for="login-password">密码</label>
+      <input id="login-password" name="password" type="password" placeholder="本地模式不校验密码" autocomplete="current-password">
+      <label for="login-display">显示名</label>
+      <input id="login-display" name="display_name" value="{{ auth.display_name }}">
+      <button type="submit">登录</button>
+    </form>
+    <p class="muted-line">提交后只更新本地账号显示信息并记录审计日志，不创建远端会话。</p>
+  </div>
+
+  <div class="panel wide">
+    <div class="panel-head">
+      <h2>登录后可访问</h2>
+      <span>local</span>
+    </div>
+    <div class="operation-links">
+      <a href="/ai-matrix{% if data.selected_date %}?date={{ data.selected_date }}{% endif %}">AI矩阵</a>
+      <a href="/qimen{% if data.selected_date %}?date={{ data.selected_date }}{% endif %}">奇门</a>
+      <a href="/subscription-account-points{% if data.selected_date %}?date={{ data.selected_date }}{% endif %}">订阅点数</a>
+      <a href="/admin/users{% if data.selected_date %}?date={{ data.selected_date }}{% endif %}">Admin用户</a>
+      <a href="/admin/ai-matrix/history{% if data.selected_date %}?date={{ data.selected_date }}{% endif %}">AI历史</a>
+      <a href="/logout{% if data.selected_date %}?date={{ data.selected_date }}{% endif %}">退出</a>
+    </div>
+  </div>
+</section>
+{% endblock %}

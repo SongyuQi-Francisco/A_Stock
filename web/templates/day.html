@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block heading %}{{ date }} 复盘{% endblock %}
+{% block content %}
+<section class="layout single">
+  <div class="panel wide">
+    <div class="panel-head"><h2>账户与持仓</h2></div>
+    {% include "partials/positions_table.html" %}
+  </div>
+  <div class="panel wide">
+    <div class="panel-head"><h2>逐笔操作复盘</h2></div>
+    {% include "partials/trades_table.html" %}
+  </div>
+</section>
+{% endblock %}

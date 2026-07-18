@@ -1,0 +1,206 @@
+{% extends "base.html" %}
+{% block heading %}订阅账号与点数{% endblock %}
+{% block content %}
+<section class="mode-hero">
+  <div>
+    <div class="eyebrow">Account · local ledger</div>
+    <h2>订阅账号与点数</h2>
+    <p>{{ account.auth.boundary }}</p>
+    <p class="muted-line">本页复制订阅/点数/订单核对工作流，但只保存本地台账，不连接真实支付或登录系统。</p>
+  </div>
+  <div class="chip-row">
+    <a href="/api/account/summary">account API</a>
+    <a href="/admin/subscription-payments{% if data.selected_date %}?date={{ data.selected_date }}{% endif %}">订阅管理</a>
+    <a href="/admin/ai-matrix/history{% if data.selected_date %}?date={{ data.selected_date }}{% endif %}">AI历史</a>
+  </div>
+</section>
+
+{% if saved %}
+<section class="notice">
+  <strong>订单已记录。</strong>
+  <span>这只是本地核对记录，不会触发真实收款、开通或充值。</span>
+</section>
+{% endif %}
+
+<section class="summary-band">
+  <div class="metric">
+    <span>本地账号</span>
+    <strong>{{ account.user.username }}</strong>
+  </div>
+  <div class="metric">
+    <span>AI矩阵额度</span>
+    <strong>{{ account.ai_matrix_balance.remaining_points }} / {{ account.ai_matrix_balance.daily_points }}</strong>
+  </div>
+  <div class="metric">
+    <span>奇门点数</span>
+    <strong>{{ account.qimen_balance.balance_points }}</strong>
+  </div>
+  <div class="metric">
+    <span>待核对订单</span>
+    <strong>{{ account.orders.pending }}</strong>
+  </div>
+</section>
+
+<section class="layout">
+  <div class="panel wide">
+    <div class="panel-head">
+      <h2>订阅商品</h2>
+      <span>{{ purchase.products|length }} / {{ account.products|length }}</span>
+    </div>
+    <div class="subscription-tabs">
+      {% for tab in purchase.tabs %}
+      <a class="{{ 'active' if tab.active else '' }}" href="/subscription-account-points?category={{ tab.value }}{% if data.selected_date %}&date={{ data.selected_date }}{% endif %}">{{ tab.label }} <span>{{ tab.count }}</span></a>
+      {% endfor %}
+    </div>
+    <div class="product-grid local-products">
+      {% for item in purchase.products %}
+      <div class="product-card local-product {{ 'selected-product' if item.id == purchase.selected.id else '' }}">
+        <div class="product-head">
+          <strong>{{ item.name }}</strong>
+          <span>{{ item.badge or item.type_label }}</span>
+        </div>
+        <div class="product-price">¥{{ "%.2f"|format(item.price) }}</div>
+        <p>{{ item.description }}</p>
+        <div class="muted-line">{{ item.points_label }} · {{ item.delivery_label }} · {{ item.validity_label }}</div>
+        <a class="table-link" href="/subscription-account-points?category={{ purchase.category }}&product_id={{ item.id }}{% if data.selected_date %}&date={{ data.selected_date }}{% endif %}">选择</a>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+
+  <div class="panel wide purchase-panel-local">
+    <div class="panel-head">
+      <h2>确认购买</h2>
+      <span>{{ purchase.selected.type_label }}</span>
+    </div>
+    <div class="purchase-steps">
+      {% for step in purchase.steps %}
+      <span class="{{ step.state }}">{{ step.label }}</span>
+      {% endfor %}
+    </div>
+    <div class="order-preview">
+      <div>
+        <span>商品</span>
+        <strong>{{ purchase.selected.name }}</strong>
+      </div>
+      <div>
+        <span>单价</span>
+        <strong>¥{{ "%.2f"|format(purchase.selected.price) }}</strong>
+      </div>
+      <div>
+        <span>数量</span>
+        <strong>{{ purchase.quantity }}</strong>
+      </div>
+      <div>
+        <span>总金额</span>
+        <strong>¥{{ "%.2f"|format(purchase.total_price) }}</strong>
+      </div>
+    </div>
+    <div class="payment-channel-grid">
+      <strong>支付渠道</strong>
+      <div>
+        {% for channel in purchase.payment_channels %}
+        <a class="{{ 'active' if channel.active else '' }}" href="/subscription-account-points?category={{ purchase.category }}&product_id={{ purchase.selected.id }}&quantity={{ purchase.quantity }}&payment_channel={{ channel.id }}{% if data.selected_date %}&date={{ data.selected_date }}{% endif %}">
+          {{ channel.label }}
+        </a>
+        {% endfor %}
+      </div>
+      <span>{{ purchase.payment.hint }}</span>
+    </div>
+    <div class="payment-preview">
+      <div class="local-qr" aria-label="本地模拟付款码">
+        {% for cell in purchase.qr.cells %}
+        <span class="{{ 'filled' if cell.filled else '' }}" style="grid-column: {{ cell.x + 1 }}; grid-row: {{ cell.y + 1 }};"></span>
+        {% endfor %}
+      </div>
+      <div>
+        <strong>{{ purchase.payment.qr_title }}</strong>
+        <p>{{ purchase.qr.tip }}</p>
+        <p class="muted-line">校验码 {{ purchase.qr.order_seed }} · 付款后在下面填写订单号后四位。</p>
+      </div>
+    </div>
+    <form class="subscription-form purchase-submit-form" method="post" action="/subscription-account-points/order">
+      {% if data.selected_date %}<input type="hidden" name="date" value="{{ data.selected_date }}">{% endif %}
+      <input type="hidden" name="product_id" value="{{ purchase.selected.id }}">
+      <input type="hidden" name="payment_channel" value="{{ purchase.payment_channel }}">
+      <input type="hidden" name="delivery_method" value="{{ purchase.delivery_method }}">
+      <label for="quantity">数量</label>
+      <input id="quantity" name="quantity" type="number" min="1" max="99" value="{{ purchase.quantity }}">
+      <label for="contact">联系方式</label>
+      <input id="contact" name="contact" value="{{ purchase.contact }}" placeholder="微信 / 邮箱 / 手机">
+      <label for="payment_order_tail">尾号</label>
+      <input id="payment_order_tail" name="payment_order_tail" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" placeholder="订单后四位">
+      <button type="submit">我已完成支付，提交核对</button>
+    </form>
+    <p class="muted-line">{{ purchase.boundary }}</p>
+  </div>
+</section>
+
+<section class="panel wide">
+  <div class="panel-head">
+    <h2>订单状态查询</h2>
+    <span>{{ order_lookup.status_label }}</span>
+  </div>
+  <form class="subscription-form compact" method="get" action="/subscription-account-points">
+    {% if data.selected_date %}<input type="hidden" name="date" value="{{ data.selected_date }}">{% endif %}
+    <label for="lookup_order_no">订单号</label>
+    <input id="lookup_order_no" name="lookup_order_no" value="{{ lookup_form.order_no }}" placeholder="LOCAL...">
+    <label for="lookup_tail">订单后四位</label>
+    <input id="lookup_tail" name="lookup_tail" value="{{ lookup_form.payment_order_tail }}" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" placeholder="后四位">
+    <button type="submit">查询状态</button>
+  </form>
+  {% if lookup_form.order_no %}
+  <div class="order-status-card {{ order_lookup.status }}">
+    <div>
+      <strong>{{ order_lookup.status_label }}</strong>
+      <span>{{ order_lookup.order_no }}</span>
+    </div>
+    {% if order_lookup.found %}
+    <div class="mini-metrics">
+      <span>{{ order_lookup.item.product_name }}</span>
+      <span>¥{{ "%.2f"|format(order_lookup.item.total_price) }}</span>
+      <span>{{ order_lookup.item.payment_channel }}</span>
+      <span>{{ order_lookup.item.created_at }}</span>
+    </div>
+    {% endif %}
+    <div class="decision-list">
+      {% for step in order_lookup.next_steps %}
+      <div>
+        <strong>下一步</strong>
+        <span>{{ step }}</span>
+      </div>
+      {% endfor %}
+    </div>
+    <p class="muted-line">{{ order_lookup.boundary }}</p>
+  </div>
+  {% endif %}
+</section>
+
+<section class="panel wide">
+  <div class="panel-head">
+    <h2>最近订单</h2>
+    <span>{{ payments.total }}</span>
+  </div>
+    {% if payments["items"] %}
+    <div class="table-scroll">
+      <table class="subscription-table">
+        <thead><tr><th>时间</th><th>订单号</th><th>商品</th><th>金额</th><th>状态</th><th>联系方式</th></tr></thead>
+        <tbody>
+          {% for item in payments["items"] %}
+          <tr>
+            <td>{{ item.created_at }}</td>
+            <td>{{ item.order_no }}</td>
+            <td>{{ item.product_name }}</td>
+            <td>¥{{ "%.2f"|format(item.total_price) }}</td>
+            <td>{{ item.status }}</td>
+            <td>{{ item.contact or "-" }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <p class="empty">还没有本地订阅/充值核对记录。</p>
+    {% endif %}
+</section>
+{% endblock %}

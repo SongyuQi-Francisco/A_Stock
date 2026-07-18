@@ -1,0 +1,41 @@
+{
+  "version": "right_side_sector_aliases_v1",
+  "industry_source_status": "akshare_ths_industry_fund_flow",
+  "industry_source_note": "Values must match industry_fund_flow_snapshots.industry_name from Tonghuashun/AkShare industry fund-flow snapshots.",
+  "bucket_aliases": [
+    {"contains": ["AI PCB", "PCB", "CCL", "封装基板", "高速覆铜板", "被动元件", "TLVR", "元件"], "industry_name": "元件"},
+    {"contains": ["CPO", "光模块", "光通信", "网络设备", "通信设备"], "industry_name": "通信设备"},
+    {"contains": ["封测", "半导体", "芯片"], "industry_name": "半导体"},
+    {"contains": ["液冷", "温控"], "industry_name": "通用设备"},
+    {"contains": ["AIDC电源", "UPS", "电源"], "industry_name": "其他电源设备"},
+    {"contains": ["消费电子", "精密制造"], "industry_name": "消费电子"},
+    {"contains": ["商业航天", "卫星"], "industry_name": "军工装备"},
+    {"contains": ["电力"], "industry_name": "电力"}
+  ],
+  "symbol_overrides": {
+    "000063": "通信设备",
+    "000636": "元件",
+    "000988": "通信设备",
+    "002080": "非金属材料",
+    "002138": "元件",
+    "002281": "通信设备",
+    "002335": "其他电源设备",
+    "002384": "消费电子",
+    "002463": "元件",
+    "002518": "其他电源设备",
+    "002585": "塑料制品",
+    "002837": "其他电源设备",
+    "002916": "元件",
+    "300990": "通用设备",
+    "301018": "专用设备",
+    "600118": "军工装备",
+    "600183": "元件",
+    "600584": "半导体",
+    "600900": "电力",
+    "603019": "计算机设备",
+    "603228": "元件",
+    "603629": "消费电子",
+    "603773": "光学光电子",
+    "688450": "通用设备"
+  }
+}

@@ -1,0 +1,163 @@
+{% extends "base.html" %}
+{% block heading %}买入前检查{% endblock %}
+{% block content %}
+<section class="layout single">
+  <div class="panel wide">
+    <div class="panel-head">
+      <h2>检查</h2>
+      <span>{{ form.date or data.selected_date or "-" }}</span>
+    </div>
+    <form class="check-form" method="get" action="/pre-trade-check">
+      <label for="check-date">交易日</label>
+      <input id="check-date" name="date" value="{{ form.date }}" placeholder="YYYY-MM-DD">
+      <label for="check-symbol">标的代码</label>
+      <input id="check-symbol" name="symbol" value="{{ form.symbol }}" placeholder="603629">
+      <label for="check-action">动作</label>
+      <select id="check-action" name="action">
+        {% for option in ["买入", "卖出", "正T", "反T"] %}
+        <option value="{{ option }}" {{ "selected" if option == form.action else "" }}>{{ option }}</option>
+        {% endfor %}
+      </select>
+      <button type="submit">检查</button>
+    </form>
+    {% if error %}
+    <div class="notice check-error">
+      <strong>无法检查</strong>
+      <span>{{ error }}</span>
+    </div>
+    {% endif %}
+  </div>
+
+  {% if result %}
+  <div class="panel wide">
+    <div class="panel-head">
+      <h2>判定</h2>
+      <span>{{ result.symbol }} · {{ result.action }}</span>
+    </div>
+    <section class="summary-band compact">
+      <div class="metric">
+        <span>结果</span>
+        <strong class="decision-{{ result.decision }}">{{ result.decision }}</strong>
+      </div>
+      <div class="metric">
+        <span>建仓卡</span>
+        <strong>{{ result.matched_entry_cards|length }}</strong>
+      </div>
+      <div class="metric">
+        <span>研究任务</span>
+        <strong>{{ result.matched_research_tasks|length }}</strong>
+      </div>
+      <div class="metric">
+        <span>行动计划</span>
+        <strong>{{ result.matched_action_plans|length }}</strong>
+      </div>
+    </section>
+    <div class="rule-list">
+      <div>
+        <strong>原因</strong>
+        <span>{{ result.reason }}</span>
+      </div>
+      {% if result.next_steps %}
+      <div>
+        <strong>下一步</strong>
+        {% for step in result.next_steps %}
+        <span>{{ step }}</span>
+        {% endfor %}
+      </div>
+      {% endif %}
+    </div>
+  </div>
+
+  <div class="panel wide">
+    <div class="panel-head">
+      <h2>匹配建仓卡</h2>
+      <span>{{ result.matched_entry_cards|length }} 张</span>
+    </div>
+    {% if result.matched_entry_cards %}
+    <table>
+      <thead>
+        <tr><th>卡片</th><th>标的</th><th>状态</th><th>论点</th><th>仓位预算</th><th>禁止条件</th></tr>
+      </thead>
+      <tbody>
+      {% for card in result.matched_entry_cards %}
+        <tr>
+          <td>{{ card.card_id }}</td>
+          <td>{{ card.symbol }} {{ card.name }}</td>
+          <td>{{ card.status }}</td>
+          <td>{{ card.thesis }}</td>
+          <td>{{ card.position_budget }}</td>
+          <td>{{ card.forbidden_conditions }}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+    <p class="empty">没有匹配建仓卡。</p>
+    {% endif %}
+  </div>
+
+  <div class="panel wide">
+    <div class="panel-head">
+      <h2>匹配研究任务</h2>
+      <span>{{ result.matched_research_tasks|length }} 条</span>
+    </div>
+    {% if result.matched_research_tasks %}
+    <table>
+      <thead>
+        <tr><th>任务</th><th>问题</th><th>证据</th><th>来源路线</th><th>状态</th></tr>
+      </thead>
+      <tbody>
+      {% for task in result.matched_research_tasks %}
+        <tr>
+          <td>{{ task.task_id }}</td>
+          <td>{{ task.research_question }}</td>
+          <td>
+            {% for item in task.required_evidence or [] %}
+            <div>{{ item }}</div>
+            {% endfor %}
+          </td>
+          <td>
+            {% for route in task.source_routes or [] %}
+            <div>{{ route }}</div>
+            {% endfor %}
+          </td>
+          <td>{{ task.status }}：{{ task.next_decision }}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+    <p class="empty">没有匹配研究任务。</p>
+    {% endif %}
+  </div>
+
+  <div class="panel wide">
+    <div class="panel-head">
+      <h2>匹配行动计划</h2>
+      <span>{{ result.matched_action_plans|length }} 条</span>
+    </div>
+    {% if result.matched_action_plans %}
+    <table>
+      <thead>
+        <tr><th>动作</th><th>触发</th><th>区间</th><th>仓位上限</th><th>失效</th><th>禁止</th></tr>
+      </thead>
+      <tbody>
+      {% for plan in result.matched_action_plans %}
+        <tr>
+          <td>{{ plan.action }}</td>
+          <td>{{ plan.trigger_condition }}</td>
+          <td>{{ plan.price_or_indicator_range }}</td>
+          <td>{{ plan.position_limit }}</td>
+          <td>{{ plan.invalidation }}</td>
+          <td>{{ plan.forbidden_conditions }}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+    <p class="empty">没有匹配行动计划。</p>
+    {% endif %}
+  </div>
+  {% endif %}
+</section>
+{% endblock %}

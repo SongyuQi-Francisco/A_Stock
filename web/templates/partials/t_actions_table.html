@@ -1,0 +1,34 @@
+{% if data.t_strategy_actions %}
+<table>
+  <thead><tr><th>代码</th><th>名称</th><th>动作</th><th>原因分类</th><th>操作逻辑</th><th>明日关注</th><th>分支决策点</th><th>执行步骤</th><th>证据缺口</th></tr></thead>
+  <tbody>
+  {% for item in data.t_strategy_actions %}
+    <tr>
+      <td><a class="table-link" href="/advice/t/{{ item.id }}">{{ item.symbol }}</a></td>
+      <td><a class="table-link" href="/advice/t/{{ item.id }}">{{ item.name }}</a></td>
+      <td>{{ item.action }}</td>
+      <td>{{ item.fields_json.reason_category if item.fields_json else "-" }}</td>
+      <td>{{ item.fields_json.logic_summary if item.fields_json else item.trigger_condition }}</td>
+      <td>{{ item.fields_json.tomorrow_watch if item.fields_json else "-" }}</td>
+      <td>
+        {% if item.fields_json and item.fields_json.decision_points %}
+          {% for point in item.fields_json.decision_points %}
+            <div><strong>{{ point.factor }}</strong>: {{ point.watch }} / 是: {{ point.if_yes }} / 否: {{ point.if_no }} / 做: {{ point.action }}</div>
+          {% endfor %}
+        {% else %}-{% endif %}
+      </td>
+      <td>
+        {% if item.fields_json and item.fields_json.execution_steps %}
+          {% for step in item.fields_json.execution_steps %}
+            <div>{{ loop.index }}. {{ step }}</div>
+          {% endfor %}
+        {% else %}-{% endif %}
+      </td>
+      <td>{{ item.evidence_gap }}</td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% else %}
+<p class="empty">暂无做T建议。</p>
+{% endif %}

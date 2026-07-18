@@ -1,0 +1,80 @@
+{% extends "base.html" %}
+{% block heading %}账号验证{% endblock %}
+{% block content %}
+<section class="mode-hero">
+  <div>
+    <div class="eyebrow">Verify Token · local</div>
+    <h2>登录状态验证</h2>
+    <p>{{ auth.boundary }}</p>
+    <p class="muted-line">对照 aiwuchuan 的 /verify-token；本地模式始终返回有效，但不会生成真实 token。</p>
+  </div>
+  <div class="chip-row">
+    <a href="/api/verify-token">verify API</a>
+    <a href="/login{% if data.selected_date %}?date={{ data.selected_date }}{% endif %}">登录</a>
+    <a href="/logout{% if data.selected_date %}?date={{ data.selected_date }}{% endif %}">退出</a>
+  </div>
+</section>
+
+{% if saved %}
+<section class="notice">
+  <strong>登录信息已记录。</strong>
+  <span>本地模式没有远端 token，所有权限仍是单用户本地审计。</span>
+</section>
+{% endif %}
+
+<section class="summary-band">
+  <div class="metric">
+    <span>有效</span>
+    <strong>{{ "yes" if auth.valid else "no" }}</strong>
+  </div>
+  <div class="metric">
+    <span>账号</span>
+    <strong>{{ auth.username }}</strong>
+  </div>
+  <div class="metric">
+    <span>管理员</span>
+    <strong>{{ "yes" if auth.is_admin else "no" }}</strong>
+  </div>
+  <div class="metric">
+    <span>模式</span>
+    <strong>{{ auth.auth_mode }}</strong>
+  </div>
+</section>
+
+<section class="layout">
+  <div class="panel wide">
+    <div class="panel-head">
+      <h2>账号摘要</h2>
+      <span>{{ auth.display_name }}</span>
+    </div>
+    <div class="intent-result">
+      <div>
+        <span>AI剩余额度</span>
+        <strong>{{ auth.account.ai_matrix_balance.remaining_points }}</strong>
+      </div>
+      <div>
+        <span>奇门点数</span>
+        <strong>{{ auth.account.qimen_balance.balance_points }}</strong>
+      </div>
+      <div>
+        <span>待核对订单</span>
+        <strong>{{ auth.account.orders.pending }}</strong>
+      </div>
+    </div>
+    <p class="muted-line">账号和额度只服务本地研究工作流，不改变交易许可。</p>
+  </div>
+
+  <div class="panel wide">
+    <div class="panel-head">
+      <h2>快速入口</h2>
+      <span>account</span>
+    </div>
+    <div class="operation-links">
+      <a href="/subscription-account-points{% if data.selected_date %}?date={{ data.selected_date }}{% endif %}">订阅账号</a>
+      <a href="/ai-matrix/wallet{% if data.selected_date %}?date={{ data.selected_date }}{% endif %}">AI钱包</a>
+      <a href="/qimen/wallet{% if data.selected_date %}?date={{ data.selected_date }}{% endif %}">奇门钱包</a>
+      <a href="/admin/users{% if data.selected_date %}?date={{ data.selected_date }}{% endif %}">用户管理</a>
+    </div>
+  </div>
+</section>
+{% endblock %}

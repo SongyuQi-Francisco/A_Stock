@@ -1,0 +1,28 @@
+{% if data.trades %}
+<table>
+  <thead><tr><th>时间</th><th>标的</th><th>方向</th><th>价格/数量</th><th>交易点复盘</th><th>是否合理</th><th>改进</th></tr></thead>
+  <tbody>
+  {% for item in data.trades %}
+    <tr>
+      <td>{{ item.trade_time }}</td>
+      <td>{{ item.symbol }} {{ item.name }}</td>
+      <td>{{ item.side }}</td>
+      <td>
+        {{ item.price or "-" }} / {{ item.quantity or "-" }}
+        <div class="muted-line">{{ item.amount or "-" }}</div>
+      </td>
+      <td>
+        {{ item.fields_json.trade_point_review if item.fields_json and item.fields_json.trade_point_review else item.fields_json.review if item.fields_json and item.fields_json.review else "-" }}
+        {% if item.fields_json and item.fields_json.review_detail %}
+        <div class="muted-line">{{ item.fields_json.review_detail }}</div>
+        {% endif %}
+      </td>
+      <td>{{ item.fields_json.reasonableness if item.fields_json and item.fields_json.reasonableness else "-" }}</td>
+      <td>{{ item.fields_json.improvement if item.fields_json and item.fields_json.improvement else "-" }}</td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% else %}
+<p class="empty">暂无成交数据。</p>
+{% endif %}

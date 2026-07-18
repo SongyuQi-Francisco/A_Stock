@@ -1,0 +1,202 @@
+{% extends "base.html" %}
+{% block heading %}回测任务详情{% endblock %}
+{% block content %}
+<section class="mode-hero">
+  <div>
+    <div class="eyebrow">Backtest task · local detail</div>
+    <h2>回测任务详情</h2>
+    <p>{{ task.status_label }}</p>
+    <p class="muted-line">{{ task.boundary }}</p>
+  </div>
+  <div class="chip-row">
+    <a href="/strategy-backtest{% if data.selected_date %}?date={{ data.selected_date }}{% endif %}">backtest</a>
+    {% if task.found %}
+    <a href="{{ task.api_url }}">JSON</a>
+    <a href="{{ task.export_url }}">导出CSV</a>
+    <a href="{{ task.rerun_url }}{% if data.selected_date %}&date={{ data.selected_date }}{% endif %}">一键再回测</a>
+    <a href="/api/backtest/queue-status">queue</a>
+    {% else %}
+    <a href="{{ task.api_url }}">JSON</a>
+    <a href="/api/backtest/strategy-versions">versions</a>
+    {% endif %}
+  </div>
+</section>
+
+{% if task.found %}
+<section class="summary-band">
+  <div class="metric">
+    <span>任务状态</span>
+    <strong>{{ task.status_label }}</strong>
+  </div>
+  <div class="metric">
+    <span>综合评分</span>
+    <strong>{{ task.evaluation.score }}</strong>
+  </div>
+  <div class="metric">
+    <span>总收益</span>
+    <strong>{{ task.metrics.total_return_pct if task.metrics.total_return_pct is not none else "-" }}%</strong>
+  </div>
+  <div class="metric">
+    <span>最大回撤</span>
+    <strong>{{ task.metrics.max_drawdown_pct if task.metrics.max_drawdown_pct is not none else "-" }}%</strong>
+  </div>
+  <div class="metric">
+    <span>胜率</span>
+    <strong>{{ task.metrics.win_rate_pct if task.metrics.win_rate_pct is not none else "-" }}%</strong>
+  </div>
+  <div class="metric">
+    <span>样本天数</span>
+    <strong>{{ task.metrics.sample_days }}</strong>
+  </div>
+</section>
+
+<section class="layout">
+  <div class="panel">
+    <div class="panel-head">
+      <h2>任务状态</h2>
+      <span>{{ task.task_id }}</span>
+    </div>
+    <div class="decision-list">
+      <div>
+        <strong>{{ task.strategy_name }}</strong>
+        <span>{{ task.strategy_id }} · {{ task.strategy_type }} · {{ task.version_no }}</span>
+      </div>
+      <div>
+        <strong>队列状态</strong>
+        <span>{{ task.queue_task.status if task.queue_task else task.status }} · worker {{ task.queue_status.worker_status }}</span>
+      </div>
+      <div>
+        <strong>缓存状态</strong>
+        <span>{{ "cached" if task.cached else "no_data" }}</span>
+      </div>
+    </div>
+    <p class="muted-line">本地没有远端轮询 worker；任务详情由当前策略版本同步重算。</p>
+  </div>
+
+  <div class="panel">
+    <div class="panel-head">
+      <h2>评分拆解</h2>
+      <span>{{ task.evaluation.formula }}</span>
+    </div>
+    <div class="score-card-grid">
+      {% for item in task.evaluation.breakdown %}
+      <div class="score-pill">
+        <span>{{ item.label }}</span>
+        <strong>{{ item.value }}</strong>
+      </div>
+      {% endfor %}
+      <div class="score-pill">
+        <span>夏普</span>
+        <strong>{{ task.evaluation.sharpe_ratio if task.evaluation.sharpe_ratio is not none else "-" }}</strong>
+      </div>
+    </div>
+    <p class="muted-line">{{ task.evaluation.risk_note }}</p>
+  </div>
+</section>
+
+<section class="panel wide">
+  <div class="panel-head">
+    <h2>风险红旗</h2>
+    <span>{{ task.risk_flags|length }}</span>
+  </div>
+  {% if task.risk_flags %}
+  <ul class="risk-flag-list">
+    {% for flag in task.risk_flags %}
+    <li>{{ flag }}</li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <p class="empty">暂无风险红旗。</p>
+  {% endif %}
+</section>
+
+<section class="layout">
+  <div class="panel wide">
+    <div class="panel-head">
+      <h2>样本标的</h2>
+      <span>{{ task.included_symbols|length }}</span>
+    </div>
+    {% if task.included_symbols %}
+    <div class="table-scroll">
+      <table class="backtest-table">
+        <thead><tr><th>代码</th><th>名称</th><th>区间</th><th>首价</th><th>末价</th><th>收益</th></tr></thead>
+        <tbody>
+          {% for item in task.included_symbols %}
+          <tr>
+            <td>{{ item.symbol }}</td>
+            <td><strong>{{ item.name }}</strong></td>
+            <td>{{ item.first_day }} ~ {{ item.last_day }}</td>
+            <td>{{ item.first_close }}</td>
+            <td>{{ item.last_close }}</td>
+            <td>{{ item.return_pct if item.return_pct is not none else "-" }}%</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <p class="empty">当前任务暂无可用样本，不能据此比较收益。</p>
+    {% endif %}
+  </div>
+
+  <div class="panel wide">
+    <div class="panel-head">
+      <h2>权益曲线尾部</h2>
+      <span>{{ task.equity_curve_tail|length }} 天</span>
+    </div>
+    {% if task.equity_curve_tail %}
+    <div class="table-scroll">
+      <table class="backtest-table">
+        <thead><tr><th>日期</th><th>权益</th><th>日收益</th><th>有效标的</th></tr></thead>
+        <tbody>
+          {% for item in task.equity_curve_tail %}
+          <tr>
+            <td>{{ item.date }}</td>
+            <td>{{ item.equity }}</td>
+            <td>{{ item.daily_return_pct if item.daily_return_pct is not none else "-" }}%</td>
+            <td>{{ item.active_symbols }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <p class="empty">暂无权益曲线。</p>
+    {% endif %}
+  </div>
+</section>
+
+<section class="panel wide">
+  <div class="panel-head">
+    <h2>兼容提示</h2>
+    <span>aiwuchuan task states</span>
+  </div>
+  <div class="decision-list">
+    <div>
+      <strong>{{ task.error_state_labels.not_found }}</strong>
+      <span>当 task_id 不在本地版本目录时显示。</span>
+    </div>
+    <div>
+      <strong>{{ task.error_state_labels.failed }} / {{ task.error_state_labels.query_failed }}</strong>
+      <span>本地用 no_data、not_found 和 API 404 区分；不伪造远端权限或登录状态。</span>
+    </div>
+  </div>
+</section>
+{% else %}
+<section class="panel wide">
+  <div class="panel-head">
+    <h2>回测任务不存在或已过期</h2>
+    <span>{{ task.task_id }}</span>
+  </div>
+  <div class="decision-list">
+    {% for item in task.next_steps %}
+    <div>
+      <strong>下一步</strong>
+      <span>{{ item }}</span>
+    </div>
+    {% endfor %}
+  </div>
+  <p class="muted-line">这不是交易失败，也不是买卖信号；只是当前本地研究任务目录没有这个 task_id。</p>
+</section>
+{% endif %}
+{% endblock %}

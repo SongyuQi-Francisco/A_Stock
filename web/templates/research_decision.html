@@ -1,0 +1,177 @@
+{% extends "base.html" %}
+{% block heading %}研究结论判定{% endblock %}
+{% block content %}
+<section class="layout single">
+  <div class="panel wide">
+    <div class="panel-head">
+      <h2>证据状态</h2>
+      <span>{{ form.date or data.selected_date or "-" }}</span>
+    </div>
+    <form class="check-form" method="get" action="/research-decision">
+      <label for="decision-date">交易日</label>
+      <input id="decision-date" name="date" value="{{ form.date }}" placeholder="YYYY-MM-DD">
+      <label for="decision-agenda">队列编号</label>
+      <input id="decision-agenda" name="agenda_id" value="{{ form.agenda_id }}" placeholder="A20260615-001">
+      <label for="decision-symbol">代码</label>
+      <input id="decision-symbol" name="symbol" value="{{ form.symbol }}" placeholder="603629">
+      <label for="decision-confirmed">确认</label>
+      <input id="decision-confirmed" name="confirmed" value="{{ form.confirmed }}" placeholder="E01,E02">
+      <label for="decision-contradicted">证伪</label>
+      <input id="decision-contradicted" name="contradicted" value="{{ form.contradicted }}" placeholder="E03">
+      <label for="decision-limited">受限</label>
+      <input id="decision-limited" name="route_limited" value="{{ form.route_limited }}" placeholder="E04">
+      <label for="decision-missing">缺失</label>
+      <input id="decision-missing" name="missing" value="{{ form.missing }}" placeholder="E05">
+      <button type="submit">判定</button>
+    </form>
+    {% if error %}
+    <div class="notice check-error">
+      <strong>无法判定</strong>
+      <span>{{ error }}</span>
+    </div>
+    {% endif %}
+  </div>
+
+  {% if decision %}
+  {% set item = decision.agenda_item %}
+  <div class="panel wide">
+    <div class="panel-head">
+      <h2>{{ item.symbol }} {{ item.name }}</h2>
+      <span>{{ item.priority }} · {{ item.source }}</span>
+    </div>
+    <section class="summary-band compact">
+      <div class="metric">
+        <span>判定</span>
+        <strong>{{ decision.decision }}</strong>
+      </div>
+      <div class="metric">
+        <span>确认</span>
+        <strong>{{ decision.counts.confirmed }}</strong>
+      </div>
+      <div class="metric">
+        <span>缺失/受限</span>
+        <strong>{{ decision.counts.missing + decision.counts.route_limited + decision.counts.unsubmitted }}</strong>
+      </div>
+      <div class="metric">
+        <span>证伪</span>
+        <strong>{{ decision.counts.contradicted }}</strong>
+      </div>
+    </section>
+    <div class="rule-list">
+      <div><strong>原因</strong><span>{{ decision.reason }}</span></div>
+      <div><strong>下一步</strong><span>{{ decision.next_step }}</span></div>
+    </div>
+  </div>
+
+  <div class="panel wide">
+    <div class="panel-head">
+      <h2>来源闸门</h2>
+      <span>{{ decision.source_freshness_gate.status }} · {{ decision.source_freshness_gate.issues|length }} 个问题</span>
+    </div>
+    <div class="rule-list">
+      <div><strong>规则</strong><span>{{ decision.source_freshness_gate.rule }}</span></div>
+      <div><strong>来源雷达</strong><span>{{ decision.source_freshness_gate.radar_state }} · fresh {{ decision.source_freshness_gate.counts.fresh }} / stale {{ decision.source_freshness_gate.counts.stale }} / missing {{ decision.source_freshness_gate.counts.missing }}</span></div>
+    </div>
+    {% if decision.source_freshness_gate.issues %}
+    <table>
+      <thead>
+        <tr><th>证据</th><th>问题</th><th>来源</th><th>状态</th><th>处理</th></tr>
+      </thead>
+      <tbody>
+      {% for issue in decision.source_freshness_gate.issues %}
+        <tr>
+          <td>{{ issue.evidence_id }}</td>
+          <td>{{ issue.message }}</td>
+          <td>{{ issue.title or issue.source_id or issue.source_path_or_url or issue.fields|join(", ") }}</td>
+          <td>{{ issue.status or issue.issue }}</td>
+          <td>{{ issue.next_action or "补齐可复核来源细节后再判定。" }}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    {% endif %}
+  </div>
+
+  <div class="panel wide">
+    <div class="panel-head">
+      <h2>官方刷新闸门</h2>
+      <span>{{ decision.official_refresh_gate.status }} · {{ decision.official_refresh_gate.issues|length }} / {{ decision.official_refresh_gate.task_count }}</span>
+    </div>
+    <div class="rule-list">
+      <div><strong>规则</strong><span>{{ decision.official_refresh_gate.rule }}</span></div>
+    </div>
+    {% if decision.official_refresh_gate.issues %}
+    <table>
+      <thead>
+        <tr><th>证据</th><th>问题</th><th>状态</th><th>应查路线</th><th>失败策略</th></tr>
+      </thead>
+      <tbody>
+      {% for issue in decision.official_refresh_gate.issues %}
+        <tr>
+          <td>{{ issue.evidence_id }}</td>
+          <td>{{ issue.message }}</td>
+          <td>{{ issue.status or issue.issue }}</td>
+          <td>
+            {% for route in issue.routes_to_try %}
+            <div>{{ route }}</div>
+            {% endfor %}
+          </td>
+          <td>{{ issue.failure_policy }}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    {% endif %}
+  </div>
+
+  <div class="panel wide">
+    <div class="panel-head">
+      <h2>逐项证据</h2>
+      <span>{{ decision.evaluated_evidence|length }} 项</span>
+    </div>
+    <table>
+      <thead>
+        <tr><th>编号</th><th>状态</th><th>证据</th><th>合格标准</th><th>查不到怎么办</th></tr>
+      </thead>
+      <tbody>
+      {% for evidence in decision.evaluated_evidence %}
+        <tr>
+          <td>{{ evidence.evidence_id }}</td>
+          <td>{{ evidence.status }}</td>
+          <td>
+            {{ evidence.evidence }}
+            {% if evidence.source_title %}
+            <div class="muted-line">{{ evidence.source_title }} · {{ evidence.source_path_or_url }}</div>
+            {% endif %}
+            {% if evidence.key_finding %}
+            <div class="muted-line">{{ evidence.key_finding }}</div>
+            {% endif %}
+          </td>
+          <td>{{ evidence.acceptance_standard }}</td>
+          <td>{{ evidence.if_missing }}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  <div class="panel wide">
+    <div class="panel-head">
+      <h2>闸门规则</h2>
+      <span>{{ decision.record_targets|length }} 个输出</span>
+    </div>
+    <div class="rule-list">
+      {% for rule in decision.decision_rules %}
+      <div><strong>规则</strong><span>{{ rule }}</span></div>
+      {% endfor %}
+      {% for shortcut in decision.forbidden_shortcuts %}
+      <div><strong>禁止</strong><span>{{ shortcut }}</span></div>
+      {% endfor %}
+      {% for target in decision.record_targets %}
+      <div><strong>{{ target.file }}</strong><span>{{ target.write }}</span></div>
+      {% endfor %}
+    </div>
+  </div>
+  {% endif %}
+</section>
+{% endblock %}

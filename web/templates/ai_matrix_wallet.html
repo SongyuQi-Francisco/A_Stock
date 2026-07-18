@@ -1,0 +1,109 @@
+{% extends "base.html" %}
+{% block heading %}AI 钱包{% endblock %}
+{% block content %}
+<section class="mode-hero">
+  <div>
+    <div class="eyebrow">AI Matrix · {{ view }}</div>
+    <h2>AI 矩阵钱包与账单</h2>
+    <p>{{ wallet.boundary }}</p>
+    <p class="muted-line">这里复制 aiwuchuan 的 balance / wallet / billing 信息面，但只统计本地任务扣点。</p>
+  </div>
+  <div class="chip-row">
+    <a href="/api/ai-matrix/wallet">wallet API</a>
+    <a href="/api/ai-matrix/billing">billing API</a>
+    <a href="/subscription-account-points{% if data.selected_date %}?date={{ data.selected_date }}{% endif %}">订阅与点数</a>
+    <a href="/ai-matrix{% if data.selected_date %}?date={{ data.selected_date }}{% endif %}">工作台</a>
+  </div>
+</section>
+
+<section class="summary-band">
+  <div class="metric">
+    <span>日额度</span>
+    <strong>{{ wallet.balance.daily_points }}</strong>
+  </div>
+  <div class="metric">
+    <span>已用</span>
+    <strong>{{ wallet.balance.used_points }}</strong>
+  </div>
+  <div class="metric">
+    <span>剩余</span>
+    <strong>{{ wallet.balance.remaining_points }}</strong>
+  </div>
+  <div class="metric">
+    <span>任务</span>
+    <strong>{{ wallet.balance.task_count }}</strong>
+  </div>
+</section>
+
+<section class="layout">
+  <div class="panel wide">
+    <div class="panel-head">
+      <h2>额度设置</h2>
+      <span>{{ wallet.balance.billing_state }}</span>
+    </div>
+    <div class="intent-result">
+      <div>
+        <span>单次扣点</span>
+        <strong>{{ wallet.balance.cost_per_task }}</strong>
+      </div>
+      <div>
+        <span>模型</span>
+        <strong>{{ wallet.balance.model_provider }} / {{ wallet.balance.model_name }}</strong>
+      </div>
+      <div>
+        <span>设置入口</span>
+        <strong><a class="table-link" href="/settings{% if data.selected_date %}?date={{ data.selected_date }}{% endif %}">settings</a></strong>
+      </div>
+    </div>
+    <p class="muted-line">{{ wallet.balance.boundary }}</p>
+  </div>
+
+  <div class="panel wide">
+    <div class="panel-head">
+      <h2>可记录商品</h2>
+      <span>{{ wallet.products|length }}</span>
+    </div>
+    <div class="product-grid local-products">
+      {% for item in wallet.products %}
+      <div class="product-card local-product">
+        <div class="product-head">
+          <strong>{{ item.name }}</strong>
+          <span>{{ item.category }}</span>
+        </div>
+        <div class="product-price">¥{{ "%.2f"|format(item.price) }}</div>
+        <div class="muted-line">{{ item.points_label }} · {{ item.delivery_label }} · {{ item.validity_label }}</div>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+
+  <div class="panel wide">
+    <div class="panel-head">
+      <h2>扣点流水</h2>
+      <span>{{ wallet.billing.total }}</span>
+    </div>
+    {% if wallet.billing["items"] %}
+    <div class="table-scroll">
+      <table class="subscription-table">
+        <thead><tr><th>时间</th><th>用户</th><th>类型</th><th>点数</th><th>模式</th><th>任务</th><th>问题</th></tr></thead>
+        <tbody>
+          {% for item in wallet.billing["items"] %}
+          <tr>
+            <td>{{ item.created_at }}</td>
+            <td>{{ item.username }}</td>
+            <td>{{ item.change_type }}</td>
+            <td>{{ item.points }}</td>
+            <td>{{ item.mode or "-" }}</td>
+            <td>{{ item.task_id }}</td>
+            <td>{{ item.question }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <p class="empty">还没有 AI 矩阵扣点流水。</p>
+    {% endif %}
+  </div>
+</section>
+{% endblock %}

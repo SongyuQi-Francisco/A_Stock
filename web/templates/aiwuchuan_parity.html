@@ -1,0 +1,721 @@
+{% extends "base.html" %}
+{% block heading %}AI 工作台{% endblock %}
+{% block body_class %}aiwuchuan-page{% endblock %}
+{% block nav_links %}
+  {% set date_param = "?date=" ~ data.selected_date if data is defined and data.selected_date else "" %}
+  <a href="/ai-matrix{{ date_param }}">AI问答</a>
+  <a href="/market{{ date_param }}">行情</a>
+  <a href="/screener{{ date_param }}">选股</a>
+  <a href="/watchlist{{ date_param }}">自选</a>
+  <a href="/trade-instructions{{ date_param }}">交易闸门</a>
+  <details class="topbar-more">
+    <summary>更多</summary>
+    <div>
+      <a href="/sectors{{ date_param }}">行业</a>
+      <a href="/research-packet{{ date_param }}">证据包</a>
+      <a href="/pre-trade-check{{ date_param }}">交易前检查</a>
+      <a href="/stock-chart{{ date_param }}">图表</a>
+      <a href="/operations{{ date_param }}">操作台</a>
+      <a href="/plans{{ date_param }}">计划</a>
+      <a href="/discovery{{ date_param }}">发现</a>
+      <a href="/official-refresh{{ date_param }}">官方刷新</a>
+      <a href="/research-decision{{ date_param }}">研究判定</a>
+      <a href="/strategy-mining{{ date_param }}">策略挖掘</a>
+      <a href="/strategy-backtest{{ date_param }}">回测</a>
+      <a href="/settings{{ date_param }}">LLM设置</a>
+      <a href="/qimen{{ date_param }}">隔离参考</a>
+      <span>账号/订阅/后台已灰置</span>
+    </div>
+  </details>
+{% endblock %}
+{% block content %}
+{% set feature_status_labels = {"partial": "已接入（个人版）", "disabled_placeholder": "灰置"} %}
+{% set workflow_status_labels = {"implemented_guarded": "已接入（受闸门）", "isolated_reference": "隔离参考", "disabled_placeholder": "灰置"} %}
+{% set response_status_labels = {"compatible": "兼容", "compatible_with_local_data": "本地数据兼容", "compatible_local_sync": "本地同步兼容", "compatible_isolated": "隔离兼容", "disabled_placeholder": "灰置"} %}
+{% set contract_module_labels = {
+  "system": "系统入口",
+  "screener": "选股",
+  "market": "行情",
+  "quote": "个股行情",
+  "sector": "行业",
+  "watchlist": "自选",
+  "ai_matrix": "AI 矩阵",
+  "backtest": "回测",
+  "strategy": "策略库",
+  "settings": "设置",
+  "auth": "登录占位",
+  "subscription": "订阅占位",
+  "admin_users": "后台占位",
+  "qimen": "隔离参考"
+} %}
+{% set mode_labels = {"decision_matrix": "决策矩阵", "trade_gate": "交易闸门", "research": "研究核验", "backtest": "回测比较"} %}
+{% set provider_labels = {"local": "本地路由"} %}
+{% set model_labels = {"workflow-router-v1": "工作流模型", "local": "本地模型"} %}
+{% set role_labels = {"user": "我", "assistant": "系统", "system": "系统"} %}
+{% set feature_focus_labels = {
+  "ai_matrix": "问答、证据、指令预览",
+  "market_home": "大盘情绪和主升浪观察",
+  "settings_runtime": "LLM 分析与运行配置",
+  "quote_dashboard": "行情、K 线和触发校验",
+  "screener": "因子筛选和候选池",
+  "sectors": "行业/概念强弱",
+  "watchlist": "自选分组和观察队列",
+  "llm_analysis": "模型默认值",
+  "strategy_backtest": "策略回测和对比",
+  "qimen": "隔离参考模块"
+} %}
+{% set feature_use_labels = {
+  "ai_matrix": "把自然语言问题转成证据核验、事件流重放、调试上下文和条件化交易闸门预览。",
+  "market_home": "判断市场环境、主线强弱、行情共识和风险温度，决定观察顺序。",
+  "settings_runtime": "整理主题、个股矩阵、板块全景和策略候选。",
+  "quote_dashboard": "查看本地行情快照、独立行情共识、K 线、分时近似和人气/量化列。",
+  "screener": "用条件、表达式和策略模板筛出候选，先进入观察池。",
+  "sectors": "比较行业/概念热度、排序字段和成分表现。",
+  "watchlist": "维护自选分组，连接持仓、建仓卡、计划和研究任务。",
+  "llm_analysis": "控制本地分析偏好，不代表外部模型已联网执行。",
+  "strategy_backtest": "用白名单条件和 DSL 做本地历史回放与策略比较。",
+  "qimen": "保留外站功能兼容，但不进入交易许可链。"
+} %}
+{% set feature_data_labels = {
+  "ai_matrix": "会话、任务进度、历史记录",
+  "market_home": "市场状态、热度、行情共识",
+  "settings_runtime": "主题、板块、个股矩阵",
+  "quote_dashboard": "行情快照、共识价、K 线",
+  "screener": "筛选字段、条件模板",
+  "sectors": "行业、概念、成分",
+  "watchlist": "分组、自选、闸门链接",
+  "llm_analysis": "本地分析偏好",
+  "strategy_backtest": "回测、策略描述、任务记录",
+  "qimen": "任务、历史、点数流水"
+} %}
+{% set workflow_decision_labels = {
+  "ai_matrix": "买卖问题只能进入条件化预览，不能直接变成买入许可。",
+  "market_home": "热度提高观察优先级，不直接生成买点。",
+  "quote_dashboard": "价格只用于触发校验，不能自动下单。",
+  "screener": "命中候选后仍需研究任务、建仓卡和交易前检查。",
+  "sectors": "板块强弱只能作为背景证据，需要落到个股证据。",
+  "watchlist": "自选是研究队列，不是买入清单。",
+  "strategy_backtest": "回测结果只能辅助比较，不承诺实盘收益。",
+  "settings_runtime": "配置只影响本地工作流默认值。",
+  "qimen": "隔离参考，不进入 A_Stock 交易许可。",
+  "account_billing_admin": "个人版不启用账号、订阅、支付和多用户后台。"
+} %}
+{% set workflow_short_labels = {
+  "ai_matrix": "问答只能生成条件预览",
+  "market_home": "热度只排观察顺序",
+  "quote_dashboard": "行情只校验触发",
+  "screener": "命中先进入观察池",
+  "sectors": "板块强弱要落到个股",
+  "watchlist": "自选不是买入清单",
+  "strategy_backtest": "回测只辅助比较",
+  "settings_runtime": "设置只影响默认路由",
+  "qimen": "隔离参考",
+  "account_billing_admin": "个人版灰置",
+  "trade_gate": "先过交易闸门",
+  "evidence": "先补证据",
+  "sector_rotation": "先看结构",
+  "research_report": "先看报告",
+  "market": "先看行情快照",
+  "empty": "等待输入"
+} %}
+{% set intent_next_step_labels = {
+  "trade_gate": "生成条件化指令预览",
+  "evidence": "补证据包",
+  "sector_rotation": "查看结构强弱",
+  "research_report": "进入报告核验",
+  "market": "查看行情快照",
+  "empty": "先输入问题",
+  "ai_matrix": "进入研究问答"
+} %}
+{% set feature_stage_labels = {
+  "market_home": "看环境",
+  "sectors": "看主线",
+  "quote_dashboard": "看触发",
+  "screener": "找候选",
+  "watchlist": "管观察",
+  "strategy_backtest": "做回放",
+  "ai_matrix": "问系统",
+  "llm_analysis": "设偏好",
+  "settings_runtime": "管配置",
+  "qimen": "隔离"
+} %}
+{% set feature_groups = [
+  {"title": "先看环境", "subtitle": "大盘、行业、行情", "keys": ["market_home", "sectors", "quote_dashboard"]},
+  {"title": "再找候选", "subtitle": "筛选、观察、回测", "keys": ["screener", "watchlist", "strategy_backtest"]},
+  {"title": "问系统", "subtitle": "AI 矩阵和本地设置", "keys": ["ai_matrix", "llm_analysis", "settings_runtime"]},
+  {"title": "隔离参考", "subtitle": "不进入交易许可", "keys": ["qimen"]}
+] %}
+{% set roadmap_state_labels = {
+  "routes_covered_with_core_data_gaps": "入口已齐，继续补实时数据质量",
+  "route_gaps_blocking": "还有入口缺口，先补路由",
+  "parity_ready": "核心入口已对齐"
+} %}
+{% set core_features = parity.features|selectattr("local_status", "ne", "disabled_placeholder")|list %}
+{% set disabled_features = parity.features|selectattr("local_status", "equalto", "disabled_placeholder")|list %}
+<section class="aiwuchuan-command-surface">
+  <div class="command-copy">
+    <div class="eyebrow">{{ parity.source.site }} · AI 投资工作台 · 个人版投资辅助</div>
+    <div class="command-title-row">
+      <div>
+        <h2>当前问题怎么走</h2>
+        <p class="command-query">{{ query if query else "输入一个投资问题，系统会先识别入口，再给下一步。" }}</p>
+      </div>
+      <span>只看下一步</span>
+    </div>
+    <div class="command-decision-list">
+      <div>
+        <span>已识别为</span>
+        <strong>{{ parity.intent.label }}</strong>
+        <em>{{ workflow_short_labels.get(parity.intent.intent, parity.intent.guardrail) }}</em>
+      </div>
+      <div>
+        <span>下一步</span>
+        <strong>{{ intent_next_step_labels.get(parity.intent.intent, parity.intent.next_step) }}</strong>
+        <em>先完成证据和闸门动作，再判断是否有可执行分支。</em>
+      </div>
+      <div>
+        <span>不能误读为</span>
+        <strong>买入许可</strong>
+        <em>{{ parity.intent.guardrail }} 不连接券商、不自动下单。</em>
+      </div>
+    </div>
+    <div class="route-action-row command-actions">
+      {% if parity.intent.target_url %}
+      <a class="mode-cta" href="{{ parity.intent.target_url }}">打开识别入口</a>
+      {% endif %}
+      <a class="mode-cta secondary" href="/pre-trade-check{% if parity.selected_date %}?date={{ parity.selected_date }}{% endif %}">交易前检查</a>
+      <a class="mode-cta secondary" href="/research-packet{% if parity.selected_date %}?date={{ parity.selected_date }}{% endif %}">补证据</a>
+    </div>
+  </div>
+  <aside class="command-scope">
+    <div>
+      <span>当前范围</span>
+      <strong>个人投资辅助</strong>
+      <em>看盘、筛选、问答、回测和证据核验。</em>
+    </div>
+    <div>
+      <span>买卖问题</span>
+      <strong>先过证据闸</strong>
+      <em>建仓卡和交易前检查不通过就不升级。</em>
+    </div>
+    <div>
+      <span>灰置边界</span>
+      <strong>账号/支付关闭</strong>
+      <em>用户管理、开通账户、订阅售卖和多用户后台只保留审计占位。</em>
+    </div>
+  </aside>
+</section>
+
+<details class="panel wide module-audit roadmap-panel readable-roadmap roadmap-overview">
+  <summary>
+    <strong>复制进度</strong>
+    <span>{{ roadmap_state_labels.get(parity.gap_queue.summary.state, "继续补齐个人投资辅助能力") }}</span>
+  </summary>
+  <div class="roadmap-status-strip">
+    <article>
+      <span>核心入口</span>
+      <strong>{% if parity.gap_queue.summary.p0 == 0 %}入口已齐{% else %}{{ parity.gap_queue.summary.p0 }} 个待补{% endif %}</strong>
+      <em>看盘、筛选、问答和交易闸门都能回到本地工作流。</em>
+    </article>
+    <article>
+      <span>高优先级</span>
+      <strong>{{ parity.gap_queue.summary.p1 }} 项数据待补</strong>
+      <em>主要集中在实时数据质量、全市场能力和 AI 执行器稳定性。</em>
+    </article>
+    <article>
+      <span>后续体验</span>
+      <strong>{{ parity.gap_queue.summary.p2 + parity.gap_queue.summary.p3 }} 项排队</strong>
+      <em>回测深度、隔离参考和非核心体验默认放到后续。</em>
+    </article>
+    <article>
+      <span>已灰置</span>
+      <strong>{{ parity.gap_queue.summary.disabled_contracts }} 项</strong>
+      <em>账号、订阅、支付和后台不进入个人版核心链路。</em>
+    </article>
+  </div>
+  <details class="roadmap-detail">
+    <summary>
+      <strong>查看具体改进项</strong>
+      <span>{{ parity.gap_queue.next_items|length }} 项排队中，默认收起技术说明</span>
+    </summary>
+    <div class="roadmap-card-grid">
+      {% for item in parity.gap_queue.next_items %}
+      <article class="roadmap-card priority-{{ item.priority|lower }}">
+        <div>
+          <span>{{ item.kind_label }}</span>
+          <strong>{{ item.readable_title or item.module }}</strong>
+        </div>
+        <p>{{ item.readable_gap or item.gap }}</p>
+        <em>{{ item.readable_next_step or item.next_step }}</em>
+        <div class="roadmap-card-foot">
+          <span>{{ item.guardrail[:46] }}{% if item.guardrail|length > 46 %}...{% endif %}</span>
+          {% if item.entry %}
+          <a class="table-link" href="{{ item.entry }}">打开</a>
+          {% endif %}
+        </div>
+      </article>
+      {% endfor %}
+    </div>
+    <p class="muted-line">{{ parity.gap_queue.boundary }}</p>
+  </details>
+</details>
+
+<section class="layout readable-layout">
+  <div class="panel wide quick-entry-panel">
+    <div class="panel-head">
+      <h2>今日入口</h2>
+      <span>常用路径 · 先操作，后审计</span>
+    </div>
+    <div class="compact-path-list quick-entry-list">
+      {% if parity.intent.target_url %}
+      <a class="primary-path" href="{{ parity.intent.target_url }}">
+        <span>打开入口</span>
+        <strong>{{ intent_next_step_labels.get(parity.intent.intent, parity.intent.next_step) }}</strong>
+      </a>
+      {% endif %}
+      <a href="/pre-trade-check{% if parity.selected_date %}?date={{ parity.selected_date }}{% endif %}">
+        <span>临门一脚</span>
+        <strong>交易前检查</strong>
+      </a>
+      <a href="/research-packet{% if parity.selected_date %}?date={{ parity.selected_date }}{% endif %}">
+        <span>证据不足</span>
+        <strong>证据包 / 官方刷新</strong>
+      </a>
+      <a href="/screener{% if parity.selected_date %}?date={{ parity.selected_date }}{% endif %}">
+        <span>找候选</span>
+        <strong>因子选股 / 行业</strong>
+      </a>
+    </div>
+  </div>
+
+  <details class="panel wide module-audit ai-session-disclosure"{% if session_id %} open{% endif %}>
+    <summary>
+      <strong>AI 矩阵会话</strong>
+      <span>{% if parity.ai_matrix.balance %}可用 {{ parity.ai_matrix.balance.remaining_points }} 点 · 默认收起{% else %}本地记录 · 默认收起{% endif %}</span>
+    </summary>
+    <form class="ai-chat-form" method="post" action="/aiwuchuan/chat">
+      {% if parity.selected_date %}
+      <input type="hidden" name="date" value="{{ parity.selected_date }}">
+      {% endif %}
+      {% if session_id %}
+      <input type="hidden" name="session_id" value="{{ session_id }}">
+      {% endif %}
+      <label for="ai-chat-message">问题</label>
+      <input id="ai-chat-message" name="message" value="{{ query }}" placeholder="例如：今天AI主线是否值得切换，或者沪电股份能不能加仓">
+      <label for="ai-chat-mode">模式</label>
+      <select id="ai-chat-mode" name="mode">
+        {% set selected_mode = parity.settings.default_mode if parity.settings else "decision_matrix" %}
+        <option value="decision_matrix" {{ "selected" if selected_mode == "decision_matrix" else "" }}>决策矩阵</option>
+        <option value="trade_gate" {{ "selected" if selected_mode == "trade_gate" else "" }}>交易闸门</option>
+        <option value="research" {{ "selected" if selected_mode == "research" else "" }}>研究核验</option>
+        <option value="backtest" {{ "selected" if selected_mode == "backtest" else "" }}>回测比较</option>
+      </select>
+      <input type="hidden" name="real_time_search" value="false">
+      <label class="checkbox-label" for="ai-real-time-search">
+        <input id="ai-real-time-search" name="real_time_search" type="checkbox" value="true" {{ "checked" if parity.settings and parity.settings.real_time_search_default else "" }}>
+        实时搜索证据包
+      </label>
+      <button type="submit">创建任务</button>
+    </form>
+    <div class="readable-decision-grid spacer">
+      <div>
+        <span>额度状态</span>
+        <strong>{% if parity.ai_matrix.balance %}今日已用 {{ parity.ai_matrix.balance.used_points }} 点，剩余 {{ parity.ai_matrix.balance.remaining_points }} 点{% else %}未启用本地额度记录{% endif %}</strong>
+      </div>
+      <div>
+        <span>历史会话</span>
+        <strong>{{ parity.ai_matrix.history.sessions|length if parity.ai_matrix.history else 0 }} 个本地会话</strong>
+      </div>
+      <div>
+        <span>默认路由</span>
+        <strong>{{ provider_labels.get(parity.settings.model_provider, "本地路由") if parity.settings else "本地路由" }} / {{ model_labels.get(parity.settings.model_name, "工作流模型") if parity.settings else "工作流模型" }}</strong>
+      </div>
+    </div>
+    {% if parity.ai_matrix.history and parity.ai_matrix.history.messages %}
+    <div class="ai-message-list">
+      {% for item in parity.ai_matrix.history.messages %}
+      <div class="ai-message {{ item.role }}">
+        <strong>{{ role_labels.get(item.role, item.role) }}</strong>
+        {% if item.role == "assistant" and item.content|length > 220 %}
+        <details class="message-detail">
+          <summary>{{ item.content[:220] }}...</summary>
+          <span>{{ item.content }}</span>
+        </details>
+        {% else %}
+        <span>{{ item.content }}</span>
+        {% endif %}
+      </div>
+      {% endfor %}
+    </div>
+    {% elif parity.ai_matrix.history and parity.ai_matrix.history.sessions %}
+    <div class="readable-session-list spacer">
+      {% for item in parity.ai_matrix.history.sessions %}
+      <a href="/aiwuchuan?session_id={{ item.session_id }}{% if parity.selected_date %}&date={{ parity.selected_date }}{% endif %}">
+        <strong>{{ item.title or item.session_id }}</strong>
+        <span>{{ mode_labels.get(item.mode, item.mode) }} · {{ item.message_count }} 条 · {{ item.selected_date or "-" }}</span>
+      </a>
+      {% endfor %}
+    </div>
+    {% else %}
+    <p class="empty">还没有本地 AI 矩阵会话。提交问题后会保留历史、证据路线和条件化下一步。</p>
+    {% endif %}
+  </details>
+
+  <div class="panel wide flow-map-panel">
+    <div class="panel-head">
+      <h2>投资辅助流程</h2>
+      <span>先看环境，再到个股，不跳过交易闸门</span>
+    </div>
+    <div class="flow-step-grid">
+      <a href="/market{% if parity.selected_date %}?date={{ parity.selected_date }}{% endif %}">
+        <span>1</span>
+        <strong>看环境</strong>
+        <em>大盘情绪、主线强弱、行情共识。</em>
+      </a>
+      <a href="/screener{% if parity.selected_date %}?date={{ parity.selected_date }}{% endif %}">
+        <span>2</span>
+        <strong>找候选</strong>
+        <em>筛选命中只进入观察池。</em>
+      </a>
+      <a href="/research-packet{% if parity.selected_date %}?date={{ parity.selected_date }}{% endif %}">
+        <span>3</span>
+        <strong>补证据</strong>
+        <em>公司、板块、公告和缺口核验。</em>
+      </a>
+      <a href="/pre-trade-check{% if parity.selected_date %}?date={{ parity.selected_date }}{% endif %}">
+        <span>4</span>
+        <strong>过闸门</strong>
+        <em>仓位、禁做条件和执行分支。</em>
+      </a>
+    </div>
+  </div>
+
+  <details class="panel wide module-audit core-module-disclosure">
+    <summary>
+      <strong>核心投资模块</strong>
+      <span>默认展示业务用途，展开查看全部入口</span>
+    </summary>
+    <div class="panel-head">
+      <h2>核心投资模块</h2>
+      <span>默认展示业务用途</span>
+    </div>
+    <div class="workbench-lane-grid">
+      {% for group in feature_groups %}
+      <section class="workbench-lane">
+        <div class="workbench-lane-head">
+          <strong>{{ group.title }}</strong>
+          <span>{{ group.subtitle }}</span>
+        </div>
+        <div class="workbench-item-list">
+          {% for feature_key in group["keys"] %}
+            {% for item in core_features if item.key == feature_key %}
+            <article class="workbench-item readable-workbench-card">
+              <div class="workbench-card-head">
+                <div>
+                  <strong>{{ item.source_module }}</strong>
+                  <span>{{ feature_focus_labels.get(item.key, "投资辅助") }}</span>
+                </div>
+                <small>{{ feature_stage_labels.get(item.key, "辅助") }}</small>
+              </div>
+              <p>{{ feature_use_labels.get(item.key, item.boundary) }}</p>
+              <div class="workbench-card-foot" title="{{ workflow_decision_labels.get(item.key, item.boundary) }}">
+                <span>{{ workflow_short_labels.get(item.key, "保留交易护栏") }}</span>
+                {% if item.local_entry %}
+                <a class="table-link" href="{{ item.local_entry }}">打开</a>
+                {% endif %}
+              </div>
+            </article>
+            {% endfor %}
+          {% endfor %}
+        </div>
+      </section>
+      {% endfor %}
+    </div>
+  </details>
+
+  <div class="panel wide">
+    <div class="panel-head">
+      <h2>交易边界</h2>
+      <span>默认只看结论</span>
+    </div>
+    <div class="guardrail-grid">
+      <article>
+        <span>买卖问题</span>
+        <strong>只能生成条件化预览</strong>
+        <p>必须经过建仓卡、证据核验和交易前检查，不能从问答直接变成买入许可。</p>
+      </article>
+      <article>
+        <span>筛选命中</span>
+        <strong>先进入观察池</strong>
+        <p>候选需要落到研究任务、个股证据和仓位边界，热度本身不是买入理由。</p>
+      </article>
+      <article>
+        <span>行情触发</span>
+        <strong>只校验条件</strong>
+        <p>价格、K 线和分时只用于观察触发，不连接券商，也不自动下单。</p>
+      </article>
+      <article>
+        <span>回测/参考</span>
+        <strong>辅助比较</strong>
+        <p>策略回测和隔离参考模块不承诺收益，也不进入交易许可链。</p>
+      </article>
+    </div>
+  </div>
+
+  <details class="panel wide module-audit system-audit-drawer">
+    <summary>
+      <strong>系统审计与兼容明细</strong>
+      <span>排查信息默认收起，日常只看上方业务面板</span>
+    </summary>
+    <div class="audit-overview-grid">
+      <article>
+        <span>投资模块</span>
+        <strong>{{ core_features|length }} 个</strong>
+        <p>看盘、筛选、问答、回测和观察队列。</p>
+      </article>
+      <article>
+        <span>工作流闸门</span>
+        <strong>{{ parity.workflow_contracts.summary.implemented_guarded }} 项</strong>
+        <p>买卖问题仍需证据、建仓卡和交易前检查。</p>
+      </article>
+      <article>
+        <span>接口兼容</span>
+        <strong>{{ parity.response_contracts.summary.strictly_compatible }} / {{ parity.response_contracts.summary.total }}</strong>
+        <p>只代表本地前端可读，不代表外部数据完整。</p>
+      </article>
+      <article>
+        <span>灰置能力</span>
+        <strong>{{ disabled_features|length }} 个</strong>
+        <p>账号、订阅、支付和多用户后台不进入个人版。</p>
+      </article>
+    </div>
+
+    <details class="nested-audit compact-audit-section">
+      <summary>
+        <strong>模块说明</strong>
+        <span>功能覆盖与剩余缺口</span>
+      </summary>
+      <div class="feature-card-grid">
+        {% for item in core_features %}
+        <article class="feature-card">
+          <div class="feature-card-head">
+            <div>
+              <strong>{{ item.source_module }}</strong>
+              <small>{{ feature_focus_labels.get(item.key, "投资辅助") }}</small>
+            </div>
+            <span class="state-badge state-{{ item.local_status }}">{{ feature_status_labels.get(item.local_status, item.local_status) }}</span>
+          </div>
+          <div class="feature-card-main">
+            <span>已接入内容</span>
+            <strong>{{ feature_data_labels.get(item.key, "本地工作流") }}</strong>
+          </div>
+          <div class="detail-stack">
+            <div>
+              <span>功能覆盖</span>
+              <p>{{ item.capability }}</p>
+            </div>
+            <div>
+              <span>剩余缺口</span>
+              <p>{{ item.gap }}</p>
+            </div>
+            {% if item.source_api_hints %}
+            <details class="inline-technical-details">
+              <summary>接口清单已隐藏（{{ item.source_api_hints|length }} 条）</summary>
+              <p>业务卡片只显示用途和边界；需要核对原始路径时打开兼容 API。</p>
+            </details>
+            {% endif %}
+          </div>
+        </article>
+        {% endfor %}
+      </div>
+    </details>
+
+    <details class="nested-audit compact-audit-section">
+      <summary>
+        <strong>工作流状态</strong>
+        <span>{{ parity.workflow_contracts.summary.implemented_guarded }} 项受闸门保护</span>
+      </summary>
+      <div class="workflow-summary-list">
+        {% for item in parity.workflow_contracts.contracts %}
+        <article class="workflow-summary-row {{ 'disabled-row' if item.workflow_status == 'disabled_placeholder' else '' }}">
+          <strong>{{ item.module }}</strong>
+          <span class="state-badge state-{{ item.workflow_status }}">{{ workflow_status_labels.get(item.workflow_status, item.workflow_status) }}</span>
+          <p>{{ workflow_decision_labels.get(item.key, item.guardrail) }}</p>
+          {% if item.workflow_status != 'disabled_placeholder' %}
+          <a class="table-link" href="{{ item.entry }}">打开入口</a>
+          {% endif %}
+        </article>
+        {% endfor %}
+      </div>
+      <details class="nested-audit readable-nested-audit">
+        <summary>展开每个模块的工作流卡片</summary>
+        <div class="workflow-card-grid">
+          {% for item in parity.workflow_contracts.contracts %}
+          <article class="workflow-card {{ 'disabled-row' if item.workflow_status == 'disabled_placeholder' else '' }}">
+            <div>
+              <div>
+                <strong>{{ item.module }}</strong>
+                <small>{{ item.required_workflows|length }} 项工作流 · {{ item.local_evidence|length }} 条本地证据</small>
+              </div>
+              <span class="state-badge state-{{ item.workflow_status }}">{{ workflow_status_labels.get(item.workflow_status, item.workflow_status) }}</span>
+            </div>
+            <div class="workflow-card-main">
+              <span>交易含义</span>
+              <strong>{{ workflow_decision_labels.get(item.key, item.guardrail) }}</strong>
+            </div>
+            <p>{{ item.guardrail }}</p>
+            <div class="detail-stack">
+              <div>
+                <span>剩余缺口</span>
+                <p>{{ item.remaining_gap }}</p>
+              </div>
+              <details class="inline-technical-details">
+                <summary>排查摘要</summary>
+                <div class="detail-stack compact-detail-stack">
+                  <div>
+                    <span>本地证据</span>
+                    <p>{{ item.local_evidence|length }} 条路线已登记；业务视图不展开原始路径。</p>
+                  </div>
+                  <div>
+                    <span>来源页面</span>
+                    <p>{{ item.source_pages|length }} 个来源页已映射到本地入口。</p>
+                  </div>
+                </div>
+              </details>
+            </div>
+          </article>
+          {% endfor %}
+        </div>
+      </details>
+    </details>
+
+    {% if disabled_features %}
+    <details class="nested-audit muted-panel compact-audit-section">
+      <summary>
+        <strong>灰置功能</strong>
+        <span>{{ disabled_features|length }} 个账号/支付/后台占位</span>
+      </summary>
+      {% for item in disabled_features %}
+      <div class="disabled-summary">
+        <strong>{{ item.source_module }}</strong>
+        <span>{{ item.gap }}</span>
+      </div>
+      {% endfor %}
+    </details>
+    {% endif %}
+
+    <details class="nested-audit technical-audit technical-audit-drawer">
+      <summary>
+        <strong>技术审计</strong>
+        <span>仅排查时打开；业务视图不显示接口字段</span>
+      </summary>
+      <div class="technical-intro-grid">
+        <article>
+          <span>页面覆盖</span>
+          <strong>入口已对齐</strong>
+          <p>只说明本地有对应入口，不代表外站数据源或交易许可。</p>
+        </article>
+        <article>
+          <span>接口兼容</span>
+          <strong>本地可读</strong>
+          <p>用于前端兼容和排错，日常决策看上方业务卡片。</p>
+        </article>
+        <article>
+          <span>灰置能力</span>
+          <strong>不参与投资链路</strong>
+          <p>账号、订阅、支付和多用户后台保留占位但不启用。</p>
+        </article>
+      </div>
+      <div class="audit-grid">
+        <div>
+          <span>页面路由</span>
+          <strong>{{ parity.route_coverage.summary.page_covered }} / {{ parity.route_coverage.summary.page_total }}</strong>
+        </div>
+        <div>
+          <span>API 调用</span>
+          <strong>{{ parity.route_coverage.summary.api_covered }} / {{ parity.route_coverage.summary.api_total }}</strong>
+        </div>
+        <div>
+          <span>响应契约</span>
+          <strong>{{ parity.response_contracts.summary.strictly_compatible }} / {{ parity.response_contracts.summary.total }}</strong>
+        </div>
+        <div>
+          <span>本地边界兼容</span>
+          <strong>{{ parity.response_contracts.summary.compatible_with_local_boundary }}</strong>
+        </div>
+      </div>
+      <p class="muted-line">{{ parity.route_coverage.boundary }}</p>
+      <details class="nested-audit">
+        <summary>工作流技术明细（{{ parity.workflow_contracts.summary.total }} 条）</summary>
+        <div class="technical-card-list">
+          {% for item in parity.workflow_contracts.contracts %}
+          <article class="technical-row {{ 'disabled-row' if item.workflow_status == 'disabled_placeholder' else '' }}">
+            <div class="technical-row-head">
+              <strong>{{ item.module }}</strong>
+              <span class="state-badge state-{{ item.workflow_status }}">{{ workflow_status_labels.get(item.workflow_status, item.workflow_status) }}</span>
+            </div>
+            <div class="technical-row-grid">
+              <div>
+                <span>入口状态</span>
+                <p>{% if item.workflow_status == "disabled_placeholder" %}个人版灰置{% else %}本地入口已映射{% endif %}</p>
+              </div>
+              <div>
+                <span>工作流</span>
+                <p>{{ item.required_workflows|length }} 项业务动作已纳入页面合同。</p>
+              </div>
+              <div>
+                <span>本地证据</span>
+                <p>{{ item.local_evidence|length }} 条证据路线已登记；原始路径请看兼容 API。</p>
+              </div>
+              <div>
+                <span>剩余缺口</span>
+                <p>{{ item.remaining_gap }}</p>
+              </div>
+            </div>
+          </article>
+          {% endfor %}
+        </div>
+      </details>
+      <details class="nested-audit">
+        <summary>响应契约明细（{{ parity.response_contracts.summary.total }} 条）</summary>
+        <div class="contract-card-grid spacer">
+          {% for item in parity.response_contracts.contracts %}
+          <article class="contract-readable-card {{ 'disabled-row' if item.local_status == 'disabled_placeholder' else '' }}">
+            <div class="contract-readable-head">
+              <div>
+                <span>{{ contract_module_labels.get(item.module, item.module) }}</span>
+                <strong>{{ response_status_labels.get(item.local_status, item.local_status) }}接口</strong>
+              </div>
+              <span class="state-badge state-{{ item.local_status }}">{{ response_status_labels.get(item.local_status, item.local_status) }}</span>
+            </div>
+            <p>用于本地页面读取{{ contract_module_labels.get(item.module, item.module) }}数据；响应形态、路径和前端读取方式只在排查信息中展示。</p>
+            <details class="inline-technical-details">
+              <summary>接口排查信息</summary>
+              <div class="contract-human-summary">
+                <div>
+                  <span>用途</span>
+                  <p>{{ contract_module_labels.get(item.module, item.module) }}页面兼容读取。</p>
+                </div>
+                <div>
+                  <span>状态</span>
+                  <p>{{ response_status_labels.get(item.local_status, item.local_status) }}；不代表外部数据完整。</p>
+                </div>
+                <div>
+                  <span>前端读取</span>
+                  <p>已登记读取规则；业务页不直接展示原始字段。</p>
+                </div>
+                <div>
+                  <span>原始契约</span>
+                  <p>需要核对路径、方法和响应形态时，使用下方兼容 API。</p>
+                </div>
+              </div>
+              <a class="table-link" href="/api/aiwuchuan-parity{% if parity.selected_date %}?date={{ parity.selected_date }}{% endif %}">打开契约 JSON</a>
+            </details>
+          </article>
+          {% endfor %}
+        </div>
+      </details>
+    </div>
+  </details>
+</section>
+{% endblock %}

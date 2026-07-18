@@ -1,0 +1,149 @@
+{% extends "base.html" %}
+{% block heading %}主动研究证据包{% endblock %}
+{% block content %}
+<section class="layout single">
+  <div class="panel wide">
+    <div class="panel-head">
+      <h2>选择研究问题</h2>
+      <span>{{ form.date or data.selected_date or "-" }}</span>
+    </div>
+    <form class="check-form" method="get" action="/research-packet">
+      <label for="packet-date">交易日</label>
+      <input id="packet-date" name="date" value="{{ form.date }}" placeholder="YYYY-MM-DD">
+      <label for="packet-agenda">队列编号</label>
+      <input id="packet-agenda" name="agenda_id" value="{{ form.agenda_id }}" placeholder="A20260615-001">
+      <label for="packet-symbol">代码</label>
+      <input id="packet-symbol" name="symbol" value="{{ form.symbol }}" placeholder="603629">
+      <button type="submit">生成</button>
+    </form>
+    {% if error %}
+    <div class="notice check-error">
+      <strong>无法生成</strong>
+      <span>{{ error }}</span>
+    </div>
+    {% endif %}
+  </div>
+
+  {% if packet %}
+  {% set item = packet.agenda_item %}
+  <div class="panel wide">
+    <div class="panel-head">
+      <h2>{{ item.symbol }} {{ item.name }}</h2>
+      <span>{{ item.priority }} · {{ item.source }}</span>
+    </div>
+    <div class="rule-list">
+      <div>
+        <strong>研究问题</strong>
+        <span>{{ item.research_question }}</span>
+      </div>
+      <div>
+        <strong>工作规则</strong>
+        <span>{{ packet.working_rule }}</span>
+      </div>
+      <div>
+        <strong>决策影响</strong>
+        <span>{{ item.decision_impact }}</span>
+        <span>{{ item.next_decision }}</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="panel wide">
+    <div class="panel-head">
+      <h2>证据清单</h2>
+      <span>{{ packet.evidence_checklist|length }} 项</span>
+    </div>
+    <table>
+      <thead>
+        <tr><th>编号</th><th>证据</th><th>优先路线</th><th>合格标准</th><th>查不到怎么办</th></tr>
+      </thead>
+      <tbody>
+      {% for evidence in packet.evidence_checklist %}
+        <tr>
+          <td>{{ evidence.evidence_id }}</td>
+          <td>{{ evidence.evidence }}</td>
+          <td>
+            {% for route in evidence.priority_routes %}
+            <div>{{ route }}</div>
+            {% endfor %}
+          </td>
+          <td>{{ evidence.acceptance_standard }}</td>
+          <td>{{ evidence.if_missing }}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  <div class="panel wide">
+    <div class="panel-head">
+      <h2>来源路线</h2>
+      <span>{{ packet.source_routes|length }} 条</span>
+    </div>
+    <table>
+      <thead>
+        <tr><th>路线</th><th>用途</th><th>检索提示</th></tr>
+      </thead>
+      <tbody>
+      {% for route in packet.source_routes %}
+        <tr>
+          <td>{{ route.route }}</td>
+          <td>{{ route.use_for }}</td>
+          <td>{{ route.query_hint }}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  <div class="panel wide">
+    <div class="panel-head">
+      <h2>官方刷新任务</h2>
+      <span>{{ packet.official_refresh_tasks|length }} 项</span>
+    </div>
+    {% if packet.official_refresh_tasks %}
+    <table>
+      <thead>
+        <tr><th>编号</th><th>证据</th><th>路线</th><th>记录到</th><th>失败策略</th></tr>
+      </thead>
+      <tbody>
+      {% for task in packet.official_refresh_tasks %}
+        <tr>
+          <td>{{ task.refresh_id }}</td>
+          <td>{{ task.evidence_id }} · {{ task.evidence }}</td>
+          <td>
+            {% for route in task.routes_to_try %}
+            <div>{{ route }}</div>
+            {% endfor %}
+          </td>
+          <td>{{ task.record_result_in }}</td>
+          <td>{{ task.failure_policy }}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+    <p class="empty">当前证据包没有强制官方刷新任务；仍需按证据清单记录可复核来源。</p>
+    {% endif %}
+  </div>
+
+  <div class="panel wide">
+    <div class="panel-head">
+      <h2>结论闸门</h2>
+      <span>{{ packet.record_targets|length }} 个输出</span>
+    </div>
+    <div class="rule-list">
+      {% for rule in packet.decision_rules %}
+      <div><strong>规则</strong><span>{{ rule }}</span></div>
+      {% endfor %}
+      {% for shortcut in packet.forbidden_shortcuts %}
+      <div><strong>禁止</strong><span>{{ shortcut }}</span></div>
+      {% endfor %}
+      {% for target in packet.record_targets %}
+      <div><strong>{{ target.file }}</strong><span>{{ target.write }}</span></div>
+      {% endfor %}
+    </div>
+  </div>
+  {% endif %}
+</section>
+{% endblock %}

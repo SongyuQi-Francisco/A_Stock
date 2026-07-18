@@ -1,0 +1,151 @@
+{% extends "base.html" %}
+{% block heading %}奇门运营{% endblock %}
+{% block content %}
+<section class="mode-hero">
+  <div>
+    <div class="eyebrow">Admin · qimen billing</div>
+    <h2>奇门账单与兑换码</h2>
+    <p>{{ stats.boundary }}</p>
+    <p class="muted-line">本地后台只复制账单、兑换码和钱包审计能力，不连接真实付费系统。</p>
+  </div>
+  <div class="chip-row">
+    <a href="/api/qimen/admin/stats">stats API</a>
+    <a href="/api/qimen/admin/billing">billing API</a>
+    <a href="/api/qimen/admin/redeem-codes/export">export</a>
+    <a href="/admin/qimen/jobs{% if data.selected_date %}?date={{ data.selected_date }}{% endif %}">任务</a>
+    <a href="/admin/qimen/logs{% if data.selected_date %}?date={{ data.selected_date }}{% endif %}">日志</a>
+  </div>
+</section>
+
+<section class="summary-band">
+  <div class="metric">
+    <span>余额</span>
+    <strong>{{ stats.wallet.balance_points }}</strong>
+  </div>
+  <div class="metric">
+    <span>已消费</span>
+    <strong>{{ stats.wallet.total_spent_points }}</strong>
+  </div>
+  <div class="metric">
+    <span>兑换码</span>
+    <strong>{{ stats.redeem_codes.total_codes }}</strong>
+  </div>
+  <div class="metric">
+    <span>已兑换点数</span>
+    <strong>{{ stats.redeem_codes.used_points }}</strong>
+  </div>
+</section>
+
+<section class="layout">
+  <div class="panel">
+    <div class="panel-head">
+      <h2>生成兑换码</h2>
+      <span>local</span>
+    </div>
+    <form method="post" action="/admin/qimen/redeem-codes" class="operation-form stacked">
+      {% if data.selected_date %}<input type="hidden" name="date" value="{{ data.selected_date }}">{% endif %}
+      <label for="code-count">数量</label>
+      <input id="code-count" name="count" type="number" min="1" max="100" value="5">
+      <label for="code-points">点数</label>
+      <input id="code-points" name="points" type="number" min="1" value="50">
+      <label for="code-prefix">前缀</label>
+      <input id="code-prefix" name="prefix" value="QM">
+      <label for="code-remark">备注</label>
+      <input id="code-remark" name="remark" placeholder="本地运营备注">
+      <button type="submit">生成</button>
+    </form>
+  </div>
+
+  <div class="panel">
+    <div class="panel-head">
+      <h2>筛选</h2>
+      <span>{{ redeem_codes.total }}</span>
+    </div>
+    <form method="get" action="/admin/qimen/billing" class="operation-form stacked">
+      {% if data.selected_date %}<input type="hidden" name="date" value="{{ data.selected_date }}">{% endif %}
+      <label for="redeem-status">状态</label>
+      <select id="redeem-status" name="status">
+        <option value="">全部</option>
+        <option value="unused" {{ "selected" if filters.status == "unused" else "" }}>unused</option>
+        <option value="used" {{ "selected" if filters.status == "used" else "" }}>used</option>
+        <option value="void" {{ "selected" if filters.status == "void" else "" }}>void</option>
+      </select>
+      <label for="redeem-batch">批次</label>
+      <input id="redeem-batch" name="batch_no" value="{{ filters.batch_no }}">
+      <label for="redeem-keyword">关键词</label>
+      <input id="redeem-keyword" name="keyword" value="{{ filters.keyword }}">
+      <button type="submit">查询</button>
+    </form>
+  </div>
+</section>
+
+<section class="panel wide">
+  <div class="panel-head">
+    <h2>兑换码</h2>
+    <span>{{ redeem_codes.total }}</span>
+  </div>
+  {% if redeem_codes["items"] %}
+  <div class="table-scroll">
+    <table class="subscription-table">
+      <thead><tr><th>创建时间</th><th>兑换码</th><th>批次</th><th>点数</th><th>状态</th><th>使用人</th><th>备注</th><th>操作</th></tr></thead>
+      <tbody>
+        {% for item in redeem_codes["items"] %}
+        <tr>
+          <td>{{ item.created_at }}</td>
+          <td>{{ item.code }}</td>
+          <td>{{ item.batch_no }}</td>
+          <td>{{ item.points }}</td>
+          <td>{{ item.status }}</td>
+          <td>{{ item.used_username or "-" }}</td>
+          <td>{{ item.remark or item.void_reason or "-" }}</td>
+          <td>
+            {% if item.can_void %}
+            <form method="post" action="/admin/qimen/redeem-codes/{{ item.id }}/void" class="inline-form">
+              {% if data.selected_date %}<input type="hidden" name="date" value="{{ data.selected_date }}">{% endif %}
+              <input type="hidden" name="reason" value="本地运营作废">
+              <button type="submit">作废</button>
+            </form>
+            {% else %}
+            -
+            {% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="empty">还没有兑换码。</p>
+  {% endif %}
+</section>
+
+<section class="panel wide">
+  <div class="panel-head">
+    <h2>点数流水</h2>
+    <span>{{ billing.total }}</span>
+  </div>
+  {% if billing["items"] %}
+  <div class="table-scroll">
+    <table class="subscription-table">
+      <thead><tr><th>时间</th><th>用户</th><th>类型</th><th>点数</th><th>余额</th><th>冻结</th><th>任务</th><th>备注</th></tr></thead>
+      <tbody>
+        {% for item in billing["items"] %}
+        <tr>
+          <td>{{ item.created_at }}</td>
+          <td>{{ item.username }}</td>
+          <td>{{ item.change_type }}</td>
+          <td>{{ item.points }}</td>
+          <td>{{ item.balance_after }}</td>
+          <td>{{ item.frozen_after }}</td>
+          <td>{{ item.job_id or "-" }}</td>
+          <td>{{ item.remark or "-" }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="empty">还没有点数流水。</p>
+  {% endif %}
+</section>
+{% endblock %}

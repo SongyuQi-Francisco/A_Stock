@@ -1,0 +1,270 @@
+{% extends "base.html" %}
+{% block heading %}X舆情{% endblock %}
+{% block content %}
+{% set result = xdata.x_sentiment %}
+{% set emotion = result.emotion_state or {} %}
+{% set input = result.input or {} %}
+
+<section class="mode-hero x-sentiment-hero">
+  <div>
+    <div class="eyebrow">x.com Chinese sample · 7D</div>
+    <h2>中文投资讨论热点</h2>
+    <p>{{ emotion.label or "等待样本" }}</p>
+    <p class="muted-line">{{ result.boundary }} · {{ xdata.source_path }}</p>
+  </div>
+  <div class="chip-row">
+    <a href="/api/x-sentiment">API</a>
+    <a href="/research-reports">报告库</a>
+    {% if result.search_plan and result.search_plan[0] %}
+    <a href="{{ result.search_plan[0].url }}" target="_blank" rel="noreferrer">X搜索</a>
+    {% endif %}
+  </div>
+</section>
+
+{% if not xdata.exists or xdata.parse_error %}
+<section class="notice">
+  <strong>{{ "暂无报告" if not xdata.parse_error else "报告异常" }}</strong>
+  <span>{{ xdata.parse_error or "先运行 x-sentiment --write 生成最新报告。" }}</span>
+</section>
+{% endif %}
+
+<section class="summary-band">
+  <div class="metric">
+    <span>样本</span>
+    <strong>{{ xdata.metrics.included }}/{{ xdata.metrics.raw }}</strong>
+  </div>
+  <div class="metric">
+    <span>覆盖</span>
+    <strong>{{ result.coverage_state }}</strong>
+  </div>
+  <div class="metric">
+    <span>情绪分</span>
+    <strong>{{ xdata.metrics.score }}</strong>
+  </div>
+  <div class="metric">
+    <span>热点</span>
+    <strong>{{ xdata.metrics.topics }}</strong>
+  </div>
+</section>
+
+<section class="panel wide">
+  <div class="panel-head">
+    <h2>采集数据集</h2>
+    <span>{{ xdataset.meta.collected_count }}/{{ xdataset.meta.target_count }} 条</span>
+  </div>
+  <div class="summary-band compact">
+    <div class="metric">
+      <span>累计</span>
+      <strong>{{ xdataset.meta.collected_count }}</strong>
+    </div>
+    <div class="metric">
+      <span>回复</span>
+      <strong>{{ xdataset.meta.reply_count }}</strong>
+    </div>
+    <div class="metric">
+      <span>会话</span>
+      <strong>{{ xdataset.meta.conversation_count }}</strong>
+    </div>
+    <div class="metric">
+      <span>完整回复链</span>
+      <strong>{{ xdataset.meta.complete_reply_thread_count }}</strong>
+    </div>
+  </div>
+  <p class="muted-line">{{ xdataset.meta.boundary }} · {{ xdataset.source_path }}</p>
+  {% set collection = xdataset.get("collection_status", {}) %}
+  {% set queue = xdataset.get("collection_queue", {}) %}
+  {% set queue_counts = queue.get("queue_counts") or {} %}
+  {% set blockers = collection.get("blockers") or [] %}
+  {% if collection.get("status") %}
+  <p class="muted-line">采集状态：{{ collection.get("status") }} · 剩余 {{ collection.get("remaining_count", xdataset.meta.remaining_count) }} 条 · {{ collection.get("source_path", "") }}</p>
+  {% endif %}
+  {% if queue %}
+  <p class="muted-line">采集队列：待补回复 {{ queue_counts.get("pending_replies", 0) }} 个 · 缺数字ID {{ queue_counts.get("needs_numeric_x_id", 0) }} 个 · {{ queue.get("source_path", queue.get("queue_path", "")) }}</p>
+  {% endif %}
+  {% if blockers %}
+  <p class="notice"><strong>{{ blockers[0].get("status") }}</strong><span>{{ blockers[0].get("detail") }}</span></p>
+  {% endif %}
+  <form class="check-form x-dataset-filter" method="get" action="/x-sentiment">
+    {% if data.selected_account %}<input type="hidden" name="account" value="{{ data.selected_account }}">{% endif %}
+    <label for="x-q">搜索</label>
+    <input id="x-q" name="q" value="{{ xdataset.filters.q }}" placeholder="主题、作者、代码、URL">
+    <label for="x-sentiment-filter">情绪</label>
+    <select id="x-sentiment-filter" name="sentiment">
+      <option value="" {{ "selected" if not xdataset.filters.sentiment else "" }}>全部</option>
+      {% for value, label in [("bullish", "偏多"), ("cautious", "谨慎"), ("bearish", "偏空"), ("neutral", "中性")] %}
+      <option value="{{ value }}" {{ "selected" if xdataset.filters.sentiment == value else "" }}>{{ label }}</option>
+      {% endfor %}
+    </select>
+    <label for="x-record-type">类型</label>
+    <select id="x-record-type" name="record_type">
+      <option value="" {{ "selected" if not xdataset.filters.record_type else "" }}>全部</option>
+      <option value="post" {{ "selected" if xdataset.filters.record_type == "post" else "" }}>主帖</option>
+      <option value="reply" {{ "selected" if xdataset.filters.record_type == "reply" else "" }}>回复</option>
+    </select>
+    <button type="submit">筛选</button>
+  </form>
+  {% if xdataset["items"] %}
+  <div class="table-scroll x-dataset-table">
+    <table>
+      <thead>
+        <tr>
+          <th>时间</th>
+          <th>类型</th>
+          <th>主题/情绪</th>
+          <th>样本</th>
+          <th>元数据</th>
+        </tr>
+      </thead>
+      <tbody>
+      {% for item in xdataset["items"] %}
+        <tr>
+          <td>{{ item.effective_time or "-" }}</td>
+          <td>{{ item.record_type or "-" }}{% if item.reply_depth %}<div class="muted-line">depth {{ item.reply_depth }}</div>{% endif %}</td>
+          <td>
+            {{ item.sentiment.label or "-" }}
+            <div class="muted-line">{{ (item.topics | map(attribute="label") | list)[:3] | join(", ") }}</div>
+          </td>
+          <td>
+            <strong>{{ item.author or item.author_handle or "未知作者" }}</strong>
+            <div class="muted-line">{{ item.snippet }}</div>
+            {% if item.url %}<a class="table-link" href="{{ item.url }}" target="_blank" rel="noreferrer">来源</a>{% endif %}
+          </td>
+          <td>
+            {{ item.source_method }} · {{ item.fetch_status }}
+            <div class="muted-line">post {{ item.post_id or "-" }} · parent {{ item.parent_id or "-" }}</div>
+          </td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <div class="x-dataset-pager">
+    <span>第 {{ xdataset.pagination.page }} / {{ xdataset.pagination.total_pages or 1 }} 页，共 {{ xdataset.pagination.total }} 条</span>
+    {% if xdataset.pagination.page > 1 %}
+    <a class="table-link" href="/x-sentiment?q={{ xdataset.filters.q|urlencode }}&sentiment={{ xdataset.filters.sentiment }}&record_type={{ xdataset.filters.record_type }}&page={{ xdataset.pagination.page - 1 }}&page_size={{ xdataset.pagination.page_size }}">上一页</a>
+    {% endif %}
+    {% if xdataset.pagination.page < xdataset.pagination.total_pages %}
+    <a class="table-link" href="/x-sentiment?q={{ xdataset.filters.q|urlencode }}&sentiment={{ xdataset.filters.sentiment }}&record_type={{ xdataset.filters.record_type }}&page={{ xdataset.pagination.page + 1 }}&page_size={{ xdataset.pagination.page_size }}">下一页</a>
+    {% endif %}
+    <a class="table-link" href="/api/x-sentiment/dataset">JSON</a>
+  </div>
+  {% else %}
+  <p class="empty">暂无原始数据集。先运行 <code>x-sentiment --input-file ... --write-dataset</code>。</p>
+  {% endif %}
+</section>
+
+<section class="layout">
+  <div class="panel">
+    <div class="panel-head">
+      <h2>情绪结构</h2>
+      <span>{{ emotion.key or "neutral" }}</span>
+    </div>
+    <div class="x-bar-list">
+      {% for item in xdata.sentiment_bars %}
+      <div class="x-bar-row">
+        <div><strong>{{ item.label }}</strong><span>{{ item.count }} 条</span></div>
+        <div class="x-bar-track"><i style="width: {{ item.pct }}%"></i></div>
+        <em>{{ item.pct }}%</em>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+
+  <div class="panel">
+    <div class="panel-head">
+      <h2>A股/美股范围</h2>
+      <span>{{ result.window.days if result.window else 7 }}日</span>
+    </div>
+    {% if xdata.scope_bars %}
+    <div class="x-bar-list">
+      {% for item in xdata.scope_bars %}
+      <div class="x-bar-row">
+        <div><strong>{{ item.label }}</strong><span>{{ item.count }} 条</span></div>
+        <div class="x-bar-track scope"><i style="width: {{ item.pct }}%"></i></div>
+        <em>{{ item.pct }}%</em>
+      </div>
+      {% endfor %}
+    </div>
+    {% else %}
+    <p class="empty">暂无范围样本。</p>
+    {% endif %}
+  </div>
+</section>
+
+<section class="panel wide">
+  <div class="panel-head">
+    <h2>热点图</h2>
+    <span>{{ xdata.hot_topics|length }} 个主题</span>
+  </div>
+  {% if xdata.hot_topics %}
+  <div class="x-topic-chart">
+    {% for topic in xdata.hot_topics %}
+    <article>
+      <div class="x-topic-head">
+        <strong>{{ topic.rank }}. {{ topic.label }}</strong>
+        <span>{{ topic.sentiment_label }} · {{ topic.mentions }} 条</span>
+      </div>
+      <div class="x-heat-track"><i style="width: {{ topic.heat_pct }}%"></i></div>
+      <div class="x-topic-meta">
+        <span>热度 {{ topic.weighted_mentions }}</span>
+        <span>情绪 {{ topic.avg_sentiment }}</span>
+        <span>{{ topic.dominant_scope }}</span>
+      </div>
+      <div class="muted-line">{{ (topic.top_symbols or [])[:8]|join(", ") or "无标的代码" }} · {{ (topic.top_keywords or [])[:8]|join(", ") or "无关键词" }}</div>
+    </article>
+    {% endfor %}
+  </div>
+  {% else %}
+  <p class="empty">暂无热点。Chrome 采样不可用或尚未提供输入文件时，系统只保留搜索计划。</p>
+  {% endif %}
+</section>
+
+<section class="layout">
+  <div class="panel">
+    <div class="panel-head">
+      <h2>建议线索</h2>
+      <span>{{ (result.suggested_information_leads or [])|length }} 条</span>
+    </div>
+    {% if result.suggested_information_leads %}
+    <div class="rule-list">
+      {% for item in result.suggested_information_leads %}
+      <div>
+        <strong>{{ item.lead_id }} · {{ item.claimed_theme }}</strong>
+        <span>{{ item.verification_question }}</span>
+        <span>{{ item.next_step }}</span>
+      </div>
+      {% endfor %}
+    </div>
+    {% else %}
+    <p class="empty">暂无可转研究任务的热点。</p>
+    {% endif %}
+  </div>
+
+  <div class="panel">
+    <div class="panel-head">
+      <h2>采样入口</h2>
+      <span>{{ (result.search_plan or [])|length }} 条</span>
+    </div>
+    <div class="rule-list">
+      {% for item in result.search_plan or [] %}
+      <div>
+        <strong>{{ item.query }}</strong>
+        <span><a class="table-link" href="{{ item.url }}" target="_blank" rel="noreferrer">打开 X 搜索</a></span>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+</section>
+
+<section class="panel wide">
+  <div class="panel-head">
+    <h2>来源限制</h2>
+    <span>社媒样本</span>
+  </div>
+  <ul class="compact-list">
+    {% for item in result.source_limitations or [] %}
+    <li>{{ item }}</li>
+    {% endfor %}
+  </ul>
+</section>
+{% endblock %}

@@ -1,0 +1,632 @@
+{% extends "base.html" %}
+{% block heading %}量化因子选股{% endblock %}
+{% block content %}
+{% set hard_gate_labels = {
+  "ready_for_entry_card_review": "可建卡复核",
+  "pending_factor": "因子待补",
+  "pending_evidence": "证据待补",
+  "blocked": "阻断",
+  "watch": "观察"
+} %}
+{% set state_labels = {
+  "mining_hit": "策略命中",
+  "watch_only": "观察候选",
+  "blocked": "阻断",
+  "ready": "可复核",
+  "pending": "待补"
+} %}
+{% set trade_state_labels = {
+  "trade_grade_research_candidate": "交易级研究候选",
+  "watch_only": "观察候选",
+  "observation": "观察",
+  "blocked": "阻断"
+} %}
+{% if not matrix.exists and screener.source_pool == "selection_observation" %}
+<section class="notice">
+  <strong>量化因子选股还没有数据。</strong>
+  <span>缺少 <code>{{ matrix.source_path }}</code>。</span>
+</section>
+{% else %}
+<section class="mode-hero selection-hero">
+  <div>
+    <div class="eyebrow">Screener · {{ screener.source_meta.as_of or matrix.as_of or "-" }}</div>
+    <h2>{{ screener.source_pool_label }}</h2>
+    <p>{{ screener.boundary }}</p>
+    <p class="muted-line">{{ matrix.summary if screener.source_pool == "selection_observation" else screener.source_meta.boundary }}</p>
+  </div>
+  <div class="chip-row">
+    <a href="/api/field-registry">field-registry</a>
+    <a href="/api/screen-stocks">screen-stocks</a>
+    <a href="/api/screen-stocks/advanced">advanced</a>
+    <a href="/api/screen-stocks/expression">expression</a>
+    <a href="/api/screen-stocks/live-stream">live-stream</a>
+    <a href="/api/stock-eval-matrix">stock-eval-matrix</a>
+    <a href="/api/strategies/?source_page=screener">strategies</a>
+  </div>
+</section>
+
+<section class="summary-band">
+  <div class="metric">
+    <span>命中</span>
+    <strong>{{ screener.match_count }}</strong>
+  </div>
+  <div class="metric">
+    <span>来源池</span>
+    <strong>{{ screener.total_count }}</strong>
+    <em>{{ screener.source_pool_label }}</em>
+  </div>
+  <div class="metric">
+    <span>字段</span>
+    <strong>{{ screener.field_registry|length }}</strong>
+  </div>
+  <div class="metric">
+    <span>硬门</span>
+    <strong>{{ matrix.hard_gates|length }}</strong>
+  </div>
+</section>
+
+<section class="panel wide screener-live-panel">
+  <div class="panel-head">
+    <h2>全市场实时筛选预检</h2>
+    <span class="state-badge status-{{ screener_live_preflight.state_class }}">{{ screener_live_preflight.state_label }}</span>
+  </div>
+  <p class="muted-line">{{ screener_live_preflight.source_status_detail }}</p>
+  <div class="quote-consensus-actions">
+    <a href="{{ screener_live_preflight_url }}">预检实时数据源</a>
+    <a href="{{ screener_live_local_url }}">只看本地占位</a>
+    <a href="{{ screener_strategy_mining_preflight_url }}">打开策略挖掘预检</a>
+  </div>
+  <div class="screener-live-grid">
+    {% for item in screener_live_preflight.metrics %}
+    <article>
+      <span>{{ item.label }}</span>
+      <strong>{{ item.value }}</strong>
+      <em>{{ item.note }}</em>
+    </article>
+    {% endfor %}
+  </div>
+  {% if screener_live_preflight.check_cards %}
+  <details class="screener-live-details">
+    <summary>查看源检查明细</summary>
+    <div class="screener-check-grid">
+      {% for check in screener_live_preflight.check_cards %}
+      <article class="status-{{ check.status_class }}">
+        <span>{{ check.label }}</span>
+        <strong>{{ check.status_label }}</strong>
+        <em>{{ check.summary }}</em>
+      </article>
+      {% endfor %}
+    </div>
+  </details>
+  {% endif %}
+  <div class="screener-live-next">
+    <strong>下一步</strong>
+    <ul class="compact-list">
+      {% for item in screener_live_preflight.next_fix %}
+      <li>{{ item }}</li>
+      {% endfor %}
+    </ul>
+  </div>
+  <p class="muted-line">{{ screener_live_preflight.boundary }}</p>
+</section>
+
+<section
+  class="panel wide screener-live-panel market-live-stream-panel screener-live-stream-panel"
+  data-screener-live-stream="{{ 'enabled' if screener_live_stream.enabled else 'disabled' }}"
+  data-stream-url="{{ screener_live_stream.stream_url }}"
+>
+  {% set stream_state = screener_stream_state %}
+  <div class="panel-head">
+    <h2>筛选推送观察</h2>
+    <span data-screener-stream-state>{{ stream_state.state_label }}</span>
+  </div>
+  <div class="market-auto-refresh-grid">
+    <article>
+      <span>推送内容</span>
+      <strong>{{ screener_live_stream.refresh_scope }}</strong>
+      <em>只发送预检、候选快照、命中列表和行动卡。</em>
+    </article>
+    <article>
+      <span>最新事件</span>
+      <strong data-screener-stream-event>{{ stream_state.event_label }}</strong>
+      <em data-screener-stream-updated>{{ stream_state.updated_label }}</em>
+    </article>
+    <article>
+      <span>交易边界</span>
+      <strong>不生成交易许可</strong>
+      <em>{{ screener_live_stream.next_gate }}</em>
+    </article>
+  </div>
+  <div class="market-stream-event-box" data-screener-stream-detail>
+    {{ stream_state.detail }}
+  </div>
+  <div class="quote-consensus-actions">
+    {% if screener_live_stream.enabled %}
+    <a href="{{ screener_live_stream.disable_url }}">关闭推送</a>
+    {% else %}
+    <a href="{{ screener_live_stream.enable_url }}">开启本地推送</a>
+    <a href="{{ screener_live_stream.enable_external_url }}">开启含实时预检</a>
+    {% endif %}
+    <a href="{{ screener_live_stream.api_url }}">推送 API</a>
+    <a href="/pre-trade-check{% if data.selected_date %}?date={{ data.selected_date }}{% endif %}">交易前检查</a>
+  </div>
+  <p class="muted-line">{{ screener_live_stream.boundary }}</p>
+</section>
+
+<section class="panel wide">
+  <div class="panel-head">
+    <h2>筛选条件</h2>
+    <span>{{ screener.sort }}</span>
+  </div>
+  <form class="screener-form" method="get" action="/screener">
+    {% if data.selected_date %}<input type="hidden" name="date" value="{{ data.selected_date }}">{% endif %}
+    <label for="source_pool">来源</label>
+    <select id="source_pool" name="source_pool">
+      {% for option in screener.source_options %}
+      <option value="{{ option.key }}" {{ "selected" if screener.source_pool == option.key else "" }}>{{ option.label }}</option>
+      {% endfor %}
+    </select>
+    <label for="min_composite">综合分</label>
+    <input id="min_composite" name="min_composite" type="number" step="0.1" min="0" max="100" value="{{ screener.filters.min_composite if screener.filters.min_composite is not none else '' }}">
+    <label for="max_rank">排序</label>
+    <input id="max_rank" name="max_rank" type="number" min="1" value="{{ screener.filters.max_rank if screener.filters.max_rank is not none else '' }}">
+    <label for="bucket">分层</label>
+    <input id="bucket" name="bucket" value="{{ screener.filters.bucket }}">
+    <label for="chain">链条</label>
+    <input id="chain" name="chain" value="{{ screener.filters.chain }}">
+    <label for="state">状态</label>
+    <input id="state" name="state" value="{{ screener.filters.state }}">
+    <label for="trade_state">交易状态</label>
+    <input id="trade_state" name="trade_state" value="{{ screener.filters.trade_state }}">
+    <label for="min_industry">景气</label>
+    <input id="min_industry" name="min_industry" type="number" step="0.1" min="0" max="100" value="{{ screener.filters.min_industry if screener.filters.min_industry is not none else '' }}">
+    <label for="min_fund">资金</label>
+    <input id="min_fund" name="min_fund" type="number" step="0.1" min="0" max="100" value="{{ screener.filters.min_fund if screener.filters.min_fund is not none else '' }}">
+    <label for="min_performance">业绩</label>
+    <input id="min_performance" name="min_performance" type="number" step="0.1" min="0" max="100" value="{{ screener.filters.min_performance if screener.filters.min_performance is not none else '' }}">
+    <label for="min_sentiment">情绪</label>
+    <input id="min_sentiment" name="min_sentiment" type="number" step="0.1" min="0" max="100" value="{{ screener.filters.min_sentiment if screener.filters.min_sentiment is not none else '' }}">
+    <label for="hard_gate_state">硬门</label>
+    <select id="hard_gate_state" name="hard_gate_state">
+      <option value="" {{ "selected" if not screener.filters.hard_gate_state else "" }}>全部</option>
+      <option value="ready_for_entry_card_review" {{ "selected" if screener.filters.hard_gate_state == "ready_for_entry_card_review" else "" }}>可建卡复核</option>
+      <option value="pending_factor" {{ "selected" if screener.filters.hard_gate_state == "pending_factor" else "" }}>因子待补</option>
+      <option value="pending_evidence" {{ "selected" if screener.filters.hard_gate_state == "pending_evidence" else "" }}>证据待补</option>
+    </select>
+    <label for="sort">排序</label>
+    <select id="sort" name="sort">
+      {% for option in ["composite_desc", "rank_asc", "industry_desc", "fund_desc", "performance_desc", "sentiment_desc", "min_factor_desc"] %}
+      <option value="{{ option }}" {{ "selected" if screener.sort == option else "" }}>{{ option }}</option>
+      {% endfor %}
+    </select>
+    <label for="limit">数量</label>
+    <input id="limit" name="limit" type="number" min="1" max="200" value="{{ screener.limit }}">
+    <label class="checkbox-label" for="require_no_gaps">
+      <input id="require_no_gaps" name="require_no_gaps" type="checkbox" value="true" {{ "checked" if screener.filters.require_no_gaps else "" }}>
+      无证据缺口
+    </label>
+    <button type="submit">筛选</button>
+  </form>
+</section>
+
+<section class="panel wide">
+  <div class="panel-head">
+    <h2>表达式筛选</h2>
+    <span>白名单执行器</span>
+  </div>
+  <form class="expression-filter-form" method="get" action="/screener">
+    {% if data.selected_date %}<input type="hidden" name="date" value="{{ data.selected_date }}">{% endif %}
+    <input type="hidden" name="source_pool" value="{{ screener.source_pool }}">
+    <input type="hidden" name="min_composite" value="{{ screener.filters.min_composite if screener.filters.min_composite is not none else '' }}">
+    <input type="hidden" name="max_rank" value="{{ screener.filters.max_rank if screener.filters.max_rank is not none else '' }}">
+    <input type="hidden" name="bucket" value="{{ screener.filters.bucket }}">
+    <input type="hidden" name="chain" value="{{ screener.filters.chain }}">
+    <input type="hidden" name="state" value="{{ screener.filters.state }}">
+    <input type="hidden" name="trade_state" value="{{ screener.filters.trade_state }}">
+    <input type="hidden" name="min_industry" value="{{ screener.filters.min_industry if screener.filters.min_industry is not none else '' }}">
+    <input type="hidden" name="min_fund" value="{{ screener.filters.min_fund if screener.filters.min_fund is not none else '' }}">
+    <input type="hidden" name="min_performance" value="{{ screener.filters.min_performance if screener.filters.min_performance is not none else '' }}">
+    <input type="hidden" name="min_sentiment" value="{{ screener.filters.min_sentiment if screener.filters.min_sentiment is not none else '' }}">
+    <input type="hidden" name="hard_gate_state" value="{{ screener.filters.hard_gate_state }}">
+    <input type="hidden" name="sort" value="{{ screener.sort }}">
+    <input type="hidden" name="limit" value="{{ screener.limit }}">
+    {% if screener.filters.require_no_gaps %}<input type="hidden" name="require_no_gaps" value="true">{% endif %}
+    <label for="expression">表达式</label>
+    <input id="expression" name="expression" value="{{ expression_form.expression }}" placeholder="current_price >= 10 and return_1d_pct >= 5">
+    <label for="expression_start">开始</label>
+    <input id="expression_start" name="expression_start" value="{{ expression_form.expression_start }}" placeholder="YYYY-MM-DD">
+    <label for="expression_end">结束</label>
+    <input id="expression_end" name="expression_end" value="{{ expression_form.expression_end }}" placeholder="YYYY-MM-DD">
+    <label for="expression_limit">数量</label>
+    <input id="expression_limit" name="expression_limit" type="number" min="1" max="30" value="{{ expression_form.expression_limit }}">
+    <button type="submit">执行表达式</button>
+  </form>
+  {% if expression %}
+  <div class="intent-result custom-filter-summary">
+    <div>
+      <span>样本池</span>
+      <strong>{{ expression.dataset_count }}</strong>
+    </div>
+    <div>
+      <span>字段</span>
+      <strong>{{ expression.used_fields|join(" / ") if expression.used_fields else "-" }}</strong>
+    </div>
+    <div>
+      <span>命中样本</span>
+      <strong>{{ expression.match_count }}</strong>
+    </div>
+  </div>
+  {% if expression.blocker %}
+  <p class="muted-line">{{ expression.blocker }}</p>
+  {% endif %}
+  <p class="muted-line">{{ expression.boundary }}</p>
+  {% if expression.matches %}
+  <div class="table-scroll custom-filter-summary">
+    <table class="selection-matrix screener-table">
+      <thead><tr><th>标的</th><th>日期</th><th>收盘</th><th>近1日</th><th>样本天数</th><th>观察分层</th></tr></thead>
+      <tbody>
+        {% for item in expression.matches %}
+        <tr>
+          <td><strong>{{ item.symbol }} {{ item.name }}</strong><div class="muted-line">{{ item.chain_node or "-" }}</div></td>
+          <td>{{ item.trading_day }}</td>
+          <td>{{ item.current_price if item.current_price is not none else "-" }}</td>
+          <td>{{ item.return_1d_pct if item.return_1d_pct is not none else "-" }}</td>
+          <td>{{ item.day_count }}</td>
+          <td>{{ item.bucket or "-" }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% endif %}
+  {% else %}
+  <p class="muted-line">表达式只允许字段、常量、比较符、and/or/not 和括号；不支持函数调用、属性访问或任意代码执行。</p>
+  {% endif %}
+  <p class="muted-line">可用字段包括 current_price、market_value、day_count、return_1d_pct、return_3d_pct、composite、bucket、chain_node、evidence_ready，以及 close、change_pct、sector、concept 等兼容别名。</p>
+</section>
+
+<section class="panel wide">
+  <div class="panel-head">
+    <h2>高级条件预览</h2>
+    <span>近N日条件</span>
+  </div>
+  <form class="custom-filter-form" method="get" action="/screener">
+    {% if data.selected_date %}<input type="hidden" name="date" value="{{ data.selected_date }}">{% endif %}
+    <input type="hidden" name="source_pool" value="{{ screener.source_pool }}">
+    <input type="hidden" name="min_composite" value="{{ screener.filters.min_composite if screener.filters.min_composite is not none else '' }}">
+    <input type="hidden" name="max_rank" value="{{ screener.filters.max_rank if screener.filters.max_rank is not none else '' }}">
+    <input type="hidden" name="bucket" value="{{ screener.filters.bucket }}">
+    <input type="hidden" name="chain" value="{{ screener.filters.chain }}">
+    <input type="hidden" name="state" value="{{ screener.filters.state }}">
+    <input type="hidden" name="trade_state" value="{{ screener.filters.trade_state }}">
+    <input type="hidden" name="min_industry" value="{{ screener.filters.min_industry if screener.filters.min_industry is not none else '' }}">
+    <input type="hidden" name="min_fund" value="{{ screener.filters.min_fund if screener.filters.min_fund is not none else '' }}">
+    <input type="hidden" name="min_performance" value="{{ screener.filters.min_performance if screener.filters.min_performance is not none else '' }}">
+    <input type="hidden" name="min_sentiment" value="{{ screener.filters.min_sentiment if screener.filters.min_sentiment is not none else '' }}">
+    <input type="hidden" name="hard_gate_state" value="{{ screener.filters.hard_gate_state }}">
+    <input type="hidden" name="sort" value="{{ screener.sort }}">
+    <input type="hidden" name="limit" value="{{ screener.limit }}">
+    {% if screener.filters.require_no_gaps %}<input type="hidden" name="require_no_gaps" value="true">{% endif %}
+    {% for row in advanced_filter_rows %}
+    <label for="filter{{ row.index }}_field">字段{{ row.index }}</label>
+    <select id="filter{{ row.index }}_field" name="filter{{ row.index }}_field">
+      {% for field in backtest_filter_registry.fields %}
+      <option value="{{ field.key }}" {{ "selected" if row.field == field.key else "" }}>{{ field.label }}</option>
+      {% endfor %}
+    </select>
+    <select name="filter{{ row.index }}_op" aria-label="条件{{ row.index }}操作符">
+      {% for op in [">=", ">", "<=", "<", "=", "!=", "contains", "in", "not in"] %}
+      <option value="{{ op }}" {{ "selected" if row.op == op else "" }}>{{ op }}</option>
+      {% endfor %}
+    </select>
+    <input name="filter{{ row.index }}_value" value="{{ row.value }}" placeholder="值">
+    {% endfor %}
+    <label for="advanced_start">开始</label>
+    <input id="advanced_start" name="advanced_start" value="{{ advanced_form.advanced_start }}" placeholder="YYYY-MM-DD">
+    <label for="advanced_end">结束</label>
+    <input id="advanced_end" name="advanced_end" value="{{ advanced_form.advanced_end }}" placeholder="YYYY-MM-DD">
+    <label for="advanced_limit">数量</label>
+    <input id="advanced_limit" name="advanced_limit" type="number" min="1" max="30" value="{{ advanced_form.advanced_limit }}">
+    <button type="submit">预览高级条件</button>
+  </form>
+  {% if advanced %}
+  <div class="intent-result custom-filter-summary">
+    <div>
+      <span>字段池</span>
+      <strong>{{ advanced.dataset_count }}</strong>
+    </div>
+    <div>
+      <span>有效条件</span>
+      <strong>{{ advanced.valid_count }}</strong>
+    </div>
+    <div>
+      <span>命中样本</span>
+      <strong>{{ advanced.match_count }}</strong>
+    </div>
+  </div>
+  {% if advanced.blocker %}
+  <p class="muted-line">{{ advanced.blocker }}</p>
+  {% endif %}
+  <p class="muted-line">{{ advanced.boundary }}</p>
+  {% if advanced.matches %}
+  <div class="table-scroll custom-filter-summary">
+    <table class="selection-matrix screener-table">
+      <thead><tr><th>标的</th><th>日期</th><th>收盘</th><th>近1日</th><th>样本天数</th><th>观察分层</th></tr></thead>
+      <tbody>
+        {% for item in advanced.matches %}
+        <tr>
+          <td><strong>{{ item.symbol }} {{ item.name }}</strong><div class="muted-line">{{ item.chain_node or "-" }}</div></td>
+          <td>{{ item.trading_day }}</td>
+          <td>{{ item.current_price if item.current_price is not none else "-" }}</td>
+          <td>{{ item.return_1d_pct if item.return_1d_pct is not none else "-" }}</td>
+          <td>{{ item.day_count }}</td>
+          <td>{{ item.bucket or "-" }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% endif %}
+  {% else %}
+  <p class="muted-line">{{ backtest_filter_registry.boundary }}</p>
+  {% endif %}
+  <p class="muted-line">近N日累计涨跌幅条件已映射为 return_1d_pct / return_3d_pct / return_5d_pct / return_7d_pct / return_20d_pct，全部基于本地收盘快照。</p>
+</section>
+
+<section class="panel wide">
+  <div class="panel-head">
+    <h2>我的策略</h2>
+    <span>{{ saved_strategies.total }} 条</span>
+  </div>
+  <form class="strategy-save-form" method="post" action="/screener/strategies/save">
+    <input type="hidden" name="redirect" value="{{ request.url.path }}{% if request.url.query %}?{{ request.url.query }}{% endif %}">
+    {% if data.selected_date %}<input type="hidden" name="date" value="{{ data.selected_date }}">{% endif %}
+    <input type="hidden" name="source_pool" value="{{ screener.source_pool }}">
+    <input type="hidden" name="min_composite" value="{{ screener.filters.min_composite if screener.filters.min_composite is not none else '' }}">
+    <input type="hidden" name="max_rank" value="{{ screener.filters.max_rank if screener.filters.max_rank is not none else '' }}">
+    <input type="hidden" name="bucket" value="{{ screener.filters.bucket }}">
+    <input type="hidden" name="chain" value="{{ screener.filters.chain }}">
+    <input type="hidden" name="state" value="{{ screener.filters.state }}">
+    <input type="hidden" name="trade_state" value="{{ screener.filters.trade_state }}">
+    <input type="hidden" name="min_industry" value="{{ screener.filters.min_industry if screener.filters.min_industry is not none else '' }}">
+    <input type="hidden" name="min_fund" value="{{ screener.filters.min_fund if screener.filters.min_fund is not none else '' }}">
+    <input type="hidden" name="min_performance" value="{{ screener.filters.min_performance if screener.filters.min_performance is not none else '' }}">
+    <input type="hidden" name="min_sentiment" value="{{ screener.filters.min_sentiment if screener.filters.min_sentiment is not none else '' }}">
+    <input type="hidden" name="hard_gate_state" value="{{ screener.filters.hard_gate_state }}">
+    <input type="hidden" name="sort" value="{{ screener.sort }}">
+    <input type="hidden" name="limit" value="{{ screener.limit }}">
+    {% for row in advanced_filter_rows %}
+    <input type="hidden" name="filter{{ row.index }}_field" value="{{ row.field }}">
+    <input type="hidden" name="filter{{ row.index }}_op" value="{{ row.op }}">
+    <input type="hidden" name="filter{{ row.index }}_value" value="{{ row.value }}">
+    {% endfor %}
+    <input type="hidden" name="advanced_start" value="{{ advanced_form.advanced_start }}">
+    <input type="hidden" name="advanced_end" value="{{ advanced_form.advanced_end }}">
+    <input type="hidden" name="advanced_limit" value="{{ advanced_form.advanced_limit }}">
+    <input type="hidden" name="expression" value="{{ expression_form.expression }}">
+    <input type="hidden" name="expression_start" value="{{ expression_form.expression_start }}">
+    <input type="hidden" name="expression_end" value="{{ expression_form.expression_end }}">
+    <input type="hidden" name="expression_limit" value="{{ expression_form.expression_limit }}">
+    {% if screener.filters.require_no_gaps %}<input type="hidden" name="require_no_gaps" value="true">{% endif %}
+    <label for="screener_strategy_name">名称</label>
+    <input id="screener_strategy_name" name="name" value="选股策略 {{ data.selected_date or matrix.as_of or '' }}">
+    <button type="submit">保存策略</button>
+  </form>
+  {% if saved_strategies["items"] %}
+  <div class="table-scroll strategy-library">
+    <table class="selection-matrix screener-table">
+      <thead><tr><th>策略</th><th>来源</th><th>反馈</th><th>动作</th></tr></thead>
+      <tbody>
+        {% for item in saved_strategies["items"] %}
+        <tr>
+          <td>
+            <strong>{{ item.name }}</strong>
+            <div class="muted-line">{{ item.updated_at }} · {{ item.owner_username }}</div>
+            <div class="muted-line">{{ item.boundary }}</div>
+          </td>
+          <td>{{ item.source_page }}</td>
+          <td>{{ item.like_count }} / {{ item.dislike_count }}</td>
+          <td class="strategy-actions">
+            <a class="table-link" href="{{ item.apply_url }}">应用</a>
+            <form method="post" action="/strategies/{{ item.id }}/vote-form">
+              <input type="hidden" name="redirect" value="{{ request.url.path }}{% if request.url.query %}?{{ request.url.query }}{% endif %}">
+              <input type="hidden" name="vote" value="1">
+              <button type="submit">点赞</button>
+            </form>
+            <form method="post" action="/strategies/{{ item.id }}/vote-form">
+              <input type="hidden" name="redirect" value="{{ request.url.path }}{% if request.url.query %}?{{ request.url.query }}{% endif %}">
+              <input type="hidden" name="vote" value="-1">
+              <button type="submit">点踩</button>
+            </form>
+            <form method="post" action="/strategies/{{ item.id }}/delete-form">
+              <input type="hidden" name="redirect" value="{{ request.url.path }}{% if request.url.query %}?{{ request.url.query }}{% endif %}">
+              <button type="submit">删除</button>
+            </form>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="empty">暂无已保存策略。</p>
+  {% endif %}
+</section>
+
+<section class="layout">
+  <div class="panel wide">
+    {% set factor_snapshot = factor_refresh.snapshot or {} %}
+    <div class="panel-head factor-matrix-head">
+      <h2>股票评价矩阵</h2>
+      <div class="factor-matrix-actions">
+        <span title="当前展示 / 筛选命中">{{ screener["items"]|length }} / {{ screener.match_count }}</span>
+        <button
+          type="button"
+          class="factor-export-button"
+          data-factor-export-button
+          title="把当前矩阵导出为PNG图片"
+          {% if not screener["items"] %}disabled{% endif %}
+        >导出图片</button>
+        <button
+          type="button"
+          class="factor-refresh-button"
+          data-factor-refresh-button
+          title="刷新200+因子快照"
+          {% if not factor_refresh.can_refresh %}disabled{% endif %}
+        >刷新因子</button>
+      </div>
+    </div>
+    <div
+      class="factor-refresh-panel status-{{ factor_refresh.status }}"
+      data-factor-refresh-panel
+      data-start-url="/api/factor-refresh"
+      data-status-url="/api/factor-refresh/status"
+      data-date="{{ data.selected_date or screener.as_of or '' }}"
+      aria-live="polite"
+    >
+      <div class="factor-refresh-meta">
+        <strong data-factor-refresh-state>{{ factor_refresh.state_label }}</strong>
+        <span data-factor-refresh-version>
+          数据日 {{ factor_snapshot.data_day or screener.as_of or "-" }}
+          · 写入 {{ factor_snapshot.updated_at or screener.source_meta.updated_at or "-" }}
+          {% if factor_snapshot.quote_time %}· 行情 {{ factor_snapshot.quote_time }}{% endif %}
+          {% if factor_snapshot.data_quality_label %}· 来源 {{ factor_snapshot.data_quality_label }}{% endif %}
+        </span>
+      </div>
+      <div
+        class="factor-progress-track"
+        data-factor-progress-track
+        role="progressbar"
+        aria-label="因子更新进度"
+        aria-valuemin="0"
+        aria-valuemax="100"
+        aria-valuenow="{{ factor_refresh.progress }}"
+      >
+        <span data-factor-progress-bar style="width: {{ factor_refresh.progress }}%"></span>
+      </div>
+      <div class="factor-refresh-detail">
+        <span data-factor-progress-text>{{ factor_refresh.progress_text }}</span>
+        <strong data-factor-progress-value>{{ factor_refresh.progress }}%</strong>
+      </div>
+      <p class="factor-refresh-error" data-factor-refresh-error {% if not factor_refresh.error %}hidden{% endif %}>{{ factor_refresh.error }}</p>
+    </div>
+    {% if screener["items"] %}
+    <div class="table-scroll">
+      <table
+        class="selection-matrix screener-table"
+        data-factor-matrix-table
+        data-export-source="{{ screener.source_pool_label }}"
+        data-export-date="{{ screener.as_of or factor_snapshot.data_day or '' }}"
+      >
+        <thead>
+          <tr>
+            <th>标的</th>
+            <th>综合</th>
+            <th>四因子</th>
+            <th>硬门</th>
+            <th>触发门</th>
+            <th>证据缺口</th>
+            <th>保护规则</th>
+            <th>入口</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for item in screener["items"] %}
+          <tr data-factor-matrix-row>
+            <td>
+              <strong>{{ item.symbol }} {{ item.name }}</strong>
+              <div class="muted-line">#{{ item.rank }} · {{ item.bucket }}</div>
+              <div class="muted-line">{{ item.chain_node }}</div>
+            </td>
+            <td>
+              <div class="composite-score">{{ item.composite if item.composite is not none else "-" }}</div>
+              <span class="state-badge">{{ item.score_band.label }}</span>
+            </td>
+            <td>
+              <div class="mini-score-stack">
+                {% for factor in item.factor_rows %}
+                <div class="mini-score-row">
+                  <span>{{ factor.short_label }}</span>
+                  <div class="score-track">
+                    <div class="score-fill" style="width: {{ factor.score if factor.score is not none else 0 }}%"></div>
+                  </div>
+                  <strong>{{ factor.score if factor.score is not none else "-" }}</strong>
+                </div>
+                {% endfor %}
+              </div>
+            </td>
+            <td>
+              <span class="state-badge state-{{ item.hard_gate_state }}">{{ hard_gate_labels.get(item.hard_gate_state, item.hard_gate_state or "-") }}</span>
+              <div class="muted-line">{{ state_labels.get(item.state, item.state or "-") }}</div>
+              <div class="muted-line">{{ trade_state_labels.get(item.trade_state, item.trade_state or "-") }}</div>
+            </td>
+            <td>{{ item.action_gate }}</td>
+            <td>
+              {% if item.gaps %}
+              <ul class="compact-list">
+                {% for gap in item.gaps %}
+                <li>{{ gap }}</li>
+                {% endfor %}
+              </ul>
+              {% else %}
+              <span class="muted-line">无</span>
+              {% endif %}
+            </td>
+            <td>
+              <ul class="compact-list">
+                {% for guardrail in item.guardrails %}
+                <li>{{ guardrail }}</li>
+                {% endfor %}
+              </ul>
+            </td>
+            <td class="screener-row-links">
+              {% if item.source_pool == "strategy_mining_latest" %}
+              <a class="table-link" href="/strategy-mining{% if data.selected_date %}?date={{ data.selected_date }}{% endif %}">挖掘</a>
+              <a class="table-link" href="/stock-chart{% if data.selected_date %}?date={{ data.selected_date }}&symbol={{ item.symbol }}{% else %}?symbol={{ item.symbol }}{% endif %}">图表</a>
+              <a class="table-link" href="/research-packet{% if data.selected_date %}?date={{ data.selected_date }}&symbol={{ item.symbol }}{% else %}?symbol={{ item.symbol }}{% endif %}">证据包</a>
+              {% else %}
+              <a class="table-link" href="/api/stock-eval-matrix-row?symbol={{ item.symbol }}">明细</a>
+              {% endif %}
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <p class="empty">当前条件没有命中标的。</p>
+    {% endif %}
+  </div>
+
+  <div class="panel">
+    <div class="panel-head">
+      <h2>字段注册</h2>
+      <span>{{ screener.field_registry|length }} 项</span>
+    </div>
+    <div class="decision-list">
+      {% for field in screener.field_registry %}
+      <div>
+        <strong>{{ field.label }}</strong>
+        <span>{{ field.key }} · {{ field.group }} · {{ field.description }}</span>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+
+  <div class="panel">
+    <div class="panel-head">
+      <h2>硬门槛</h2>
+      <span>{{ matrix.hard_gates|length }} 条</span>
+    </div>
+    <div class="decision-list">
+      {% for gate in matrix.hard_gates %}
+      <div>
+        <strong>{{ gate.label }}</strong>
+        <span>{{ gate.rule }}</span>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+</section>
+{% endif %}
+{% endblock %}

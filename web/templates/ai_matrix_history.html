@@ -1,0 +1,83 @@
+{% extends "base.html" %}
+{% block heading %}AI 历史{% endblock %}
+{% block content %}
+<section class="mode-hero">
+  <div>
+    <div class="eyebrow">AI Matrix · history</div>
+    <h2>AI 决策矩阵历史</h2>
+    <p>{{ history.boundary }}</p>
+    <p class="muted-line">历史用于复盘提问、路由和证据闸，不是交易授权记录。</p>
+  </div>
+  <div class="chip-row">
+    <a href="/ai-matrix{% if data.selected_date %}?date={{ data.selected_date }}{% endif %}">工作台</a>
+    <a href="/api/ai-matrix/history">history API</a>
+    <a href="/admin/ai-matrix/history{% if data.selected_date %}?date={{ data.selected_date }}{% endif %}">Admin 历史</a>
+  </div>
+</section>
+
+<section class="layout">
+  <div class="panel wide">
+    <div class="panel-head">
+      <h2>会话列表</h2>
+      <span>{{ history.sessions|length }}</span>
+    </div>
+    {% if history.sessions %}
+    <div class="table-scroll">
+      <table class="ai-history-table">
+        <thead><tr><th>会话</th><th>模式</th><th>搜索</th><th>消息</th><th>日期</th><th>打开</th></tr></thead>
+        <tbody>
+          {% for item in history.sessions %}
+          <tr>
+            <td><strong>{{ item.title or item.session_id }}</strong><div class="muted-line">{{ item.session_id }}</div></td>
+            <td>{{ item.mode }}</td>
+            <td>{{ "on" if item.real_time_search else "off" }}</td>
+            <td>{{ item.message_count }}</td>
+            <td>{{ item.selected_date or "-" }}</td>
+            <td><a class="table-link" href="/ai-matrix/history?session_id={{ item.session_id }}{% if data.selected_date %}&date={{ data.selected_date }}{% endif %}">详情</a></td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <p class="empty">还没有 AI 矩阵历史。</p>
+    {% endif %}
+  </div>
+
+  <div class="panel wide">
+    <div class="panel-head">
+      <h2>历史详情</h2>
+      <span>{{ session_id or "未选择" }}</span>
+    </div>
+    {% if detail.found %}
+    <div class="ai-message-list">
+      {% for item in detail.messages %}
+      <div class="ai-message {{ item.role }}">
+        <strong>{{ item.role }}</strong>
+        <span>{{ item.content }}</span>
+      </div>
+      {% endfor %}
+    </div>
+    <div class="table-scroll spacer">
+      <table class="subscription-table">
+        <thead><tr><th>任务</th><th>状态</th><th>点数</th><th>问题</th><th>调试</th></tr></thead>
+        <tbody>
+          {% for item in detail.tasks %}
+          <tr>
+            <td>{{ item.task_id }}</td>
+            <td>{{ item.status }}</td>
+            <td>{{ item.cost_points }}</td>
+            <td>{{ item.question }}</td>
+            <td><a class="table-link" href="/api/ai-matrix/history/{{ session_id }}/debug/blocks">blocks</a></td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <p class="muted-line">{{ detail.debug.boundary }}</p>
+    {% else %}
+    <p class="empty">从左侧选择一条会话查看详情。</p>
+    {% endif %}
+  </div>
+</section>
+{% endblock %}

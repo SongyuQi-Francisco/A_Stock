@@ -1,0 +1,697 @@
+{% extends "base.html" %}
+{% block heading %}股票图表{% endblock %}
+{% block content %}
+<section class="mode-hero chart-hero">
+  <div>
+    <div class="eyebrow">外站图表兼容 · 本地行情快照</div>
+    <h2>{{ chart.symbol or "未选择标的" }} {{ chart.name or "" }}</h2>
+    <p>{{ chart.boundary }}</p>
+    <p class="muted-line">本页对照 aiwuchuan 的 HQStockChart：K 线观察、MA 指标、成交量、人气排名和本地持仓/计划上下文。</p>
+  </div>
+  <div class="hero-actions">
+    <a class="mode-cta" href="/api/stock-chart{% if chart.symbol %}?symbol={{ chart.symbol }}{% endif %}">查看 API</a>
+    {% if chart.symbol %}
+    <a class="mode-cta secondary" href="{{ chart.quote_consensus_url }}">刷新行情共识</a>
+    {% endif %}
+  </div>
+</section>
+
+<form class="check-form chart-toolbar" method="get" action="/stock-chart">
+  {% if data.selected_date %}
+  <input type="hidden" name="date" value="{{ data.selected_date }}">
+  {% endif %}
+  <label for="stock-q">搜索</label>
+  <input id="stock-q" name="q" list="stock-search-options" value="{{ chart.search.q }}" placeholder="代码或名称，如 603019 / 中科曙光">
+  <datalist id="stock-search-options">
+    {% for item in chart.search["items"] %}
+    <option value="{{ item.symbol }}">{{ item.name }}</option>
+    {% endfor %}
+  </datalist>
+  <label for="symbol">标的</label>
+  <select id="symbol" name="symbol">
+    {% for item in chart.search["items"] %}
+    <option value="{{ item.symbol }}" {{ "selected" if item.symbol == chart.symbol else "" }}>{{ item.symbol }} {{ item.name }} · 搜索</option>
+    {% endfor %}
+    {% for option in chart.symbol_options %}
+    <option value="{{ option.symbol }}" {{ "selected" if option.symbol == chart.symbol else "" }}>{{ option.symbol }} {{ option.name }}</option>
+    {% endfor %}
+  </select>
+  <label for="chart-start">开始</label>
+  <input id="chart-start" name="start" type="date" value="{{ chart.range.start }}">
+  <label for="chart-end">结束</label>
+  <input id="chart-end" name="end" type="date" value="{{ chart.range.end }}">
+  <label for="chart-autype">复权</label>
+  <select id="chart-autype" name="autype">
+    <option value="qfq" {{ "selected" if chart.range.autype == "qfq" else "" }}>前复权(qfq)</option>
+    <option value="hfq" {{ "selected" if chart.range.autype == "hfq" else "" }}>后复权(hfq)</option>
+    <option value="none" {{ "selected" if chart.range.autype == "none" else "" }}>不复权(none)</option>
+  </select>
+  <label for="limit">样本</label>
+  <input id="limit" name="limit" type="number" min="10" max="520" value="{{ chart.limit }}">
+  <button type="submit">查询</button>
+  {% if chart.symbol %}
+  <a class="table-link" href="/market{% if data.selected_date %}?date={{ data.selected_date }}{% endif %}">返回行情</a>
+  {% endif %}
+</form>
+
+<div class="chip-row chart-range-links">
+  {% for preset in chart.range.quick_ranges %}
+  <a href="{{ preset.url }}">{{ preset.label }}</a>
+  {% endfor %}
+  {% if chart.range.can_load_more %}
+  <a href="{{ chart.range.load_more_url }}">加载更多历史</a>
+  {% endif %}
+  <span>{{ chart.range.autype_label }} · {{ chart.range.displayed_points }}/{{ chart.range.filtered_points }} 条</span>
+</div>
+<p class="muted-line">{{ chart.range.boundary }}</p>
+
+<section class="layout chart-search-layout">
+  <div class="panel wide">
+    <div class="panel-head">
+      <h2>搜索候选</h2>
+      <span>{{ chart.search.total }} 个</span>
+    </div>
+    {% if chart.search["items"] %}
+    <div class="search-result-grid">
+      {% for item in chart.search["items"] %}
+      <a href="/stock-chart?symbol={{ item.symbol }}{% if chart.search.q %}&q={{ chart.search.q }}{% endif %}{% if data.selected_date %}&date={{ data.selected_date }}{% endif %}" class="{{ 'active' if item.symbol == chart.symbol else '' }}">
+        <strong>{{ item.symbol }} {{ item.name or "" }}</strong>
+        <span>{{ item.sources|join(" / ") }}</span>
+      </a>
+      {% endfor %}
+    </div>
+    {% else %}
+    <p class="empty">没有匹配的本地候选。搜索范围只覆盖本地行情、持仓历史和四因子观察池。</p>
+    {% endif %}
+    <p class="muted-line">{{ chart.search.boundary }}</p>
+  </div>
+
+  <div class="panel">
+    <div class="panel-head">
+      <h2>加入自选</h2>
+      <span>观察队列</span>
+    </div>
+    {% if chart.symbol %}
+    <form class="watchlist-form chart-watch-form" method="post" action="/watchlist/add">
+      {% if data.selected_date %}
+      <input type="hidden" name="date" value="{{ data.selected_date }}">
+      {% endif %}
+      <input type="hidden" name="symbol" value="{{ chart.symbol }}">
+      <input type="hidden" name="name" value="{{ chart.name }}">
+      <input type="hidden" name="source" value="stock_chart_search">
+      <input type="hidden" name="evidence_state" value="unverified">
+      <input type="hidden" name="watch_status" value="needs_research">
+      <label for="chart-watch-group">分组</label>
+      <input id="chart-watch-group" name="group" value="默认观察">
+      <label for="chart-watch-thesis">观察逻辑</label>
+      <input id="chart-watch-thesis" name="thesis" value="从股票图表搜索加入观察；仍需补公司/行业证据。">
+      <button type="submit">加自选</button>
+    </form>
+    <p class="muted-line">加入自选只进入观察队列，不创建买入计划或建仓卡。</p>
+    <div class="chip-row">
+      <a href="/operations{% if data.selected_date %}?date={{ data.selected_date }}{% endif %}{% if chart.symbol %}{% if data.selected_date %}&{% else %}?{% endif %}symbol={{ chart.symbol }}{% endif %}">补证据/建仓卡</a>
+      <a href="/trade-instructions{% if data.selected_date %}?date={{ data.selected_date }}{% endif %}">查看精准指令</a>
+    </div>
+    <p class="muted-line">精准指令只读取已通过计划字段和 pre-trade-check 的条件化结果；blocked 时不执行。</p>
+    {% else %}
+    <p class="empty">先选择一个标的，再加入自选观察。</p>
+    {% endif %}
+  </div>
+</section>
+
+<section class="summary-band">
+  <div class="metric">
+    <span>样本点</span>
+    <strong>{{ chart.metrics.sample_points }}</strong>
+  </div>
+  <div class="metric">
+    <span>区间收益</span>
+    <strong>{{ chart.metrics.return_pct if chart.metrics.return_pct is not none else "-" }}{% if chart.metrics.return_pct is not none %}%{% endif %}</strong>
+  </div>
+  <div class="metric">
+    <span>最新收盘</span>
+    <strong>{{ chart.metrics.last_close if chart.metrics.last_close is not none else "-" }}</strong>
+  </div>
+  <div class="metric">
+    <span>数据质量</span>
+    <strong>{{ chart.metrics.data_quality_label or chart.metrics.data_quality }}</strong>
+  </div>
+  <div class="metric">
+    <span>分时点</span>
+    <strong>{{ chart.minute.count or 0 }}</strong>
+  </div>
+  <div class="metric">
+    <span>行情共识</span>
+    {% if chart.quote_consensus.requested and chart.quote_consensus["items"] %}
+    <strong>{{ chart.quote_consensus["items"][0].status_label }}</strong>
+    {% else %}
+    <strong>未刷新</strong>
+    {% endif %}
+  </div>
+  <div class="metric">
+    <span>真实K线</span>
+    <strong>{{ chart.live_kline_audit.status_label }}</strong>
+  </div>
+</section>
+
+{% set quant = chart.quant_indicators %}
+<section class="panel wide stock-quant-panel">
+  <div class="panel-head">
+    <h2>量化指标</h2>
+    <span>{{ quant.as_of or "-" }} · {{ quant.factor_count or 0 }} 因子</span>
+  </div>
+  {% if not quant.exists %}
+  <p class="empty">{{ quant.boundary }}</p>
+  {% else %}
+  <div class="stock-quant-summary-grid">
+    <article>
+      <span>综合分</span>
+      <strong>{{ quant.composite if quant.composite is not none else "-" }}</strong>
+      <em>{{ quant.score_band.label if quant.score_band else "观察" }}</em>
+      <div class="score-track"><div class="score-fill" style="width: {{ quant.composite if quant.composite is not none else 0 }}%"></div></div>
+    </article>
+    <article>
+      <span>截面排名</span>
+      <strong>{{ quant.rank or "-" }}/{{ quant.universe_count or "-" }}</strong>
+      <em>{{ quant.source_label }}</em>
+    </article>
+    <article>
+      <span>最低因子</span>
+      <strong>{{ quant.min_factor_score if quant.min_factor_score is not none else "-" }}</strong>
+      <em>低分项仍需复核</em>
+      <div class="score-track"><div class="score-fill" style="width: {{ quant.min_factor_score if quant.min_factor_score is not none else 0 }}%"></div></div>
+    </article>
+  </div>
+  <div class="stock-quant-score-grid">
+    {% for card in quant.score_cards %}
+    <article class="factor-card">
+      <div class="factor-card-head">
+        <strong>{{ card.label }}</strong>
+        <span>{{ card.score if card.score is not none else "-" }}</span>
+      </div>
+      <div class="score-track"><div class="score-fill" style="width: {{ card.score if card.score is not none else 0 }}%"></div></div>
+    </article>
+    {% endfor %}
+  </div>
+  <div class="stock-quant-metric-grid">
+    {% for item in quant.key_metrics %}
+    <article>
+      <span>{{ item.label }}</span>
+      <strong>{{ item.value_display }}</strong>
+      <div class="score-track"><div class="score-fill" style="width: {{ item.score if item.score is not none else 0 }}%"></div></div>
+      <em>{{ item.score if item.score is not none else "-" }}</em>
+    </article>
+    {% endfor %}
+  </div>
+  <div class="stock-quant-score-grid">
+    {% for row in quant.group_rows[:8] %}
+    <article class="factor-card">
+      <div class="factor-card-head">
+        <strong>{{ row.group }}</strong>
+        <span>{{ row.avg_score }}</span>
+      </div>
+      <div class="score-track"><div class="score-fill" style="width: {{ row.avg_score }}%"></div></div>
+    </article>
+    {% endfor %}
+  </div>
+  <div class="stock-factor-detail-layout">
+    <div>
+      <h3>高分项</h3>
+      <div class="stock-factor-chip-grid">
+        {% for item in quant.high_factors %}
+        <div>
+          <span>{{ item.label }}</span>
+          <strong>{{ item.score if item.score is not none else "-" }}</strong>
+          <div class="score-track"><div class="score-fill" style="width: {{ item.score if item.score is not none else 0 }}%"></div></div>
+        </div>
+        {% endfor %}
+      </div>
+    </div>
+    <div>
+      <h3>低分项</h3>
+      <div class="stock-factor-chip-grid">
+        {% for item in quant.weak_factors %}
+        <div>
+          <span>{{ item.label }}</span>
+          <strong>{{ item.score if item.score is not none else "-" }}</strong>
+          <div class="score-track"><div class="score-fill" style="width: {{ item.score if item.score is not none else 0 }}%"></div></div>
+        </div>
+        {% endfor %}
+      </div>
+    </div>
+  </div>
+  <div class="chip-row">
+    <a href="{{ quant.links.api }}">指标 API</a>
+    <a href="{{ quant.links.screener }}">因子选股</a>
+    <a href="{{ quant.links.sectors }}">板块全景</a>
+    <a href="{{ quant.links.market }}">行情总览</a>
+  </div>
+  <details class="inline-technical-details">
+    <summary>数据边界</summary>
+    <p>{{ quant.boundary }}</p>
+  </details>
+  {% endif %}
+</section>
+
+{% set stock_stream_state = chart.live_stream.panel_state %}
+<section class="panel wide market-live-stream-panel stock-chart-live-stream-panel"
+  data-stock-chart-live-stream="{{ 'enabled' if chart.live_stream.enabled else 'disabled' }}"
+  data-stream-url="{{ chart.live_stream.stream_url }}">
+  <div class="panel-head">
+    <h2>个股推送观察</h2>
+    <span data-stock-stream-state>{{ stock_stream_state.state_label }}</span>
+  </div>
+  <p class="muted-line">{{ chart.live_stream.boundary }}</p>
+  <div class="market-auto-refresh-grid">
+    <article>
+      <span>事件</span>
+      <strong data-stock-stream-event>{{ stock_stream_state.event_label }}</strong>
+      <em data-stock-stream-updated>{{ stock_stream_state.updated_label }}</em>
+    </article>
+    <article>
+      <span>详情</span>
+      <strong>观察 / 校验</strong>
+      <em data-stock-stream-detail>{{ stock_stream_state.detail }}</em>
+    </article>
+    <article>
+      <span>下一步</span>
+      <strong>证据闸门</strong>
+      <em>{{ chart.live_stream.next_gate }}</em>
+    </article>
+  </div>
+  <div class="chip-row">
+    {% if chart.symbol %}
+    <a href="{{ chart.live_stream.enable_url }}">开启本地推送</a>
+    <a href="{{ chart.live_stream.enable_external_url }}">开启含独立报价</a>
+    <a href="{{ chart.live_stream.disable_url }}">关闭推送</a>
+    <a href="{{ chart.live_stream.api_url }}">推送 API</a>
+    <a href="/pre-trade-check{% if data.selected_date %}?date={{ data.selected_date }}{% endif %}">交易前检查</a>
+    {% else %}
+    <span>先选择标的</span>
+    {% endif %}
+  </div>
+</section>
+
+{% set data_health = chart.data_health %}
+<section class="panel wide quote-consensus-panel">
+  <div class="panel-head">
+    <h2>行情数据健康</h2>
+    <span class="state-badge status-{{ data_health.state_class }}">{{ data_health.state_label }}</span>
+  </div>
+  <p class="muted-line">{{ data_health.conclusion }}</p>
+  <div class="market-live-audit-grid">
+    {% for item in data_health.metrics %}
+    <article class="status-{{ item.tone }}">
+      <span>{{ item.label }}</span>
+      <strong>{{ item.value }}</strong>
+      <em>{{ item.note }}</em>
+    </article>
+    {% endfor %}
+  </div>
+  <div class="market-live-check-grid">
+    {% for item in data_health.source_checks %}
+    <article class="status-{{ item.tone }}">
+      <span>{{ item.label }}</span>
+      <strong>{{ item.value }}</strong>
+      <em>{{ item.note }}</em>
+    </article>
+    {% endfor %}
+  </div>
+  <div class="market-live-next">
+    <strong>{{ data_health.trade_permission_label }}</strong>
+    <span>下一步</span>
+    <ul>
+      {% for item in data_health.next_steps %}
+      <li>{{ item }}</li>
+      {% endfor %}
+    </ul>
+  </div>
+</section>
+
+{% set quote_depth = chart.quote_depth %}
+<section class="panel wide quote-consensus-panel quote-depth-panel">
+  <div class="panel-head">
+    <h2>盘口/报价深度观察</h2>
+    <span class="state-badge status-{{ quote_depth.depth_quality.state_class }}">{{ quote_depth.depth_quality.state_label }}</span>
+  </div>
+  <p class="muted-line">{{ quote_depth.depth_quality.conclusion }}</p>
+  <div class="market-live-audit-grid">
+    {% for item in quote_depth.metrics %}
+    <article class="status-{{ item.tone }}">
+      <span>{{ item.label }}</span>
+      <strong>{{ item.value }}</strong>
+      <em>{{ item.note }}</em>
+    </article>
+    {% endfor %}
+  </div>
+  <div class="market-live-check-grid">
+    {% for item in quote_depth.source_checks %}
+    <article class="status-{{ item.tone }}">
+      <span>{{ item.label }}</span>
+      <strong>{{ item.value }}</strong>
+      <em>{{ item.note }}</em>
+    </article>
+    {% endfor %}
+  </div>
+  <div class="order-book-grid quote-depth-book-grid">
+    <div>
+      <strong>卖盘近似</strong>
+      <ul class="compact-list">
+        {% for row in quote_depth.asks %}
+        <li>{{ row.p }} · {{ row.v }}</li>
+        {% endfor %}
+      </ul>
+    </div>
+    <div>
+      <strong>买盘近似</strong>
+      <ul class="compact-list">
+        {% for row in quote_depth.bids %}
+        <li>{{ row.p }} · {{ row.v }}</li>
+        {% endfor %}
+      </ul>
+    </div>
+  </div>
+  <div class="market-live-next">
+    <strong>不生成交易许可</strong>
+    <span>下一步</span>
+    <ul>
+      <li>{{ quote_depth.next_gate }}</li>
+      <li>{{ quote_depth.boundary }}</li>
+    </ul>
+  </div>
+  <div class="chip-row">
+    <a href="{{ quote_depth.links.api }}">深度 API</a>
+    <a href="{{ quote_depth.links.quote_consensus }}">行情共识</a>
+    <a href="{{ quote_depth.links.pre_trade_check }}">交易前检查</a>
+  </div>
+</section>
+
+<section class="panel wide quote-consensus-panel">
+  <div class="panel-head">
+    <h2>行情共识</h2>
+    <span>{{ "已刷新" if chart.quote_consensus.requested else "手动刷新" }}</span>
+  </div>
+  {% if not chart.symbol %}
+  <p class="empty">先选择标的，再刷新行情共识。</p>
+  {% elif not chart.quote_consensus.requested %}
+  <p class="empty">尚未刷新独立行情共识。刷新后会显示两路独立报价、共识价和数据质量状态。</p>
+  <div class="chip-row">
+    <a href="{{ chart.quote_consensus_url }}">刷新行情共识</a>
+    <a href="{{ chart.quote_consensus_local_url }}">只看本地快照状态</a>
+  </div>
+  {% else %}
+  {% for item in chart.quote_consensus["items"] %}
+  <div class="quote-consensus-card status-{{ item.status_class }}">
+    <div>
+      <span>状态</span>
+      <strong>{{ item.status_label }}</strong>
+      <em>{{ item.note }}</em>
+    </div>
+    <div>
+      <span>本地价</span>
+      <strong>{{ item.local_price if item.local_price is not none else "-" }}</strong>
+      <em>{{ item.local_quote_label or "本地行情快照" }}</em>
+    </div>
+    <div>
+      <span>共识价</span>
+      <strong>{{ item.consensus_price if item.consensus_price is not none else "-" }}</strong>
+      <em>{{ item.provider_summary }} · {{ item.freshness_label }}</em>
+    </div>
+    <div>
+      <span>许可</span>
+      <strong>观察</strong>
+      <em>{{ item.boundary }}</em>
+    </div>
+  </div>
+  {% endfor %}
+  <p class="muted-line">{{ chart.quote_consensus.boundary }}</p>
+  <div class="chip-row">
+    <a href="/api/realtime-quote-consensus?symbol={{ chart.symbol }}{% if data.selected_date %}&date={{ data.selected_date }}{% endif %}">共识 API</a>
+    <a href="{{ chart.quote_consensus_url }}">重新刷新</a>
+  </div>
+  {% endif %}
+</section>
+
+<section class="panel wide live-kline-audit-panel">
+  <div class="panel-head">
+    <h2>真实K线审计</h2>
+    <span>{{ "已刷新" if chart.live_kline_audit.requested else "手动刷新" }}</span>
+  </div>
+  {% if not chart.symbol %}
+  <p class="empty">先选择标的，再刷新真实K线审计。</p>
+  {% elif not chart.live_kline_audit.requested %}
+  <p class="empty">尚未拉取外部日K。刷新后会用 Eastmoney/Tencent/Baostock 日K和本地行情做同日价格校验。</p>
+  <div class="chip-row">
+    <a href="{{ chart.live_kline_audit_url }}">刷新真实K线审计</a>
+    <a href="{{ chart.live_kline_audit_local_url }}">只看本地行情对照</a>
+  </div>
+  {% else %}
+  <div class="quote-consensus-card status-{{ chart.live_kline_audit.status_class }}">
+    <div>
+      <span>状态</span>
+      <strong>{{ chart.live_kline_audit.status_label }}</strong>
+      <em>只做数据质量核验</em>
+    </div>
+    <div>
+      {% set latest_kline_close = chart.live_kline_audit.latest_point.get("close") %}
+      {% set latest_kline_date = chart.live_kline_audit.latest_point.get("date") %}
+      <span>最新K线</span>
+      <strong>{{ latest_kline_close if latest_kline_close is not none else "-" }}</strong>
+      <em>{{ latest_kline_date or "-" }} · {{ chart.live_kline_audit.source_label }}</em>
+    </div>
+    <div>
+      {% set local_quote_price = chart.live_kline_audit.local_quote.get("price") %}
+      <span>本地行情</span>
+      <strong>{{ local_quote_price if local_quote_price is not none else "-" }}</strong>
+      <em>{{ chart.live_kline_audit.local_quote_label }}</em>
+    </div>
+    <div>
+      <span>许可</span>
+      <strong>观察</strong>
+      <em>不生成交易许可</em>
+    </div>
+  </div>
+  <div class="live-kline-audit-summary">
+    <article>
+      <span>样本</span>
+      <strong>{{ chart.live_kline_audit.point_count }} 条</strong>
+      <em>{{ chart.live_kline_audit.days }} 日窗口</em>
+    </article>
+    <article>
+      <span>复权</span>
+      <strong>{{ chart.live_kline_audit.autype_label or chart.live_kline_audit.autype }}</strong>
+      <em>{{ chart.live_kline_audit.autype_note or "参数兼容" }}</em>
+    </article>
+    <article>
+      {% set kline_diff_pct = chart.live_kline_audit.quote_kline_validation.get("diff_pct") %}
+      <span>价差</span>
+      <strong>{{ kline_diff_pct if kline_diff_pct is not none else "-" }}{% if kline_diff_pct is not none %}%{% endif %}</strong>
+      <em>本地行情 vs 外部K线</em>
+    </article>
+  </div>
+  <details class="inline-technical-details">
+    <summary>查看数据路线</summary>
+    <p>{{ chart.live_kline_audit.boundary }}</p>
+    <p>{{ chart.live_kline_audit.source_label }}{% if chart.live_kline_audit.meta.route_note %} · {{ chart.live_kline_audit.meta.route_note }}{% endif %}</p>
+  </details>
+  <div class="chip-row">
+    <a href="/api/stock-chart/live-kline-audit?symbol={{ chart.symbol }}&days={{ chart.limit }}&autype={{ chart.range.autype }}{% if data.selected_date %}&date={{ data.selected_date }}{% endif %}">审计 API</a>
+    <a href="{{ chart.live_kline_audit_url }}">重新刷新</a>
+  </div>
+  {% endif %}
+</section>
+
+<section class="layout">
+  <div class="panel">
+    <div class="panel-head">
+      <h2>分时兼容</h2>
+      <span>1分钟K近似</span>
+    </div>
+    {% if chart.minute.count %}
+    <dl class="detail-list">
+      <div><dt>首点</dt><dd>{{ chart.minute_preview.first.time }} · {{ chart.minute_preview.first.price }}</dd></div>
+      <div><dt>末点</dt><dd>{{ chart.minute_preview.last.time }} · {{ chart.minute_preview.last.price }}</dd></div>
+      <div><dt>均价</dt><dd>{{ chart.minute_preview.last.avg_price }}</dd></div>
+      <div><dt>来源</dt><dd>{{ chart.minute.source_label or chart.minute.source }}</dd></div>
+    </dl>
+    <p class="muted-line">{{ chart.minute.boundary }}</p>
+    {% else %}
+    <p class="empty">暂无分时兼容序列。</p>
+    {% endif %}
+  </div>
+
+  <div class="panel">
+    <div class="panel-head">
+      <h2>买卖盘兼容</h2>
+      <span>快照近似</span>
+    </div>
+    {% set book = chart.quote_compat.bid_ask or {} %}
+    <div class="order-book-grid">
+      <div>
+        <strong>卖盘</strong>
+        <ul class="compact-list">
+          {% for row in book.ask %}
+          <li>{{ row.p }} · {{ row.v }}</li>
+          {% endfor %}
+        </ul>
+      </div>
+      <div>
+        <strong>买盘</strong>
+        <ul class="compact-list">
+          {% for row in book.bid %}
+          <li>{{ row.p }} · {{ row.v }}</li>
+          {% endfor %}
+        </ul>
+      </div>
+    </div>
+    <p class="muted-line">{{ book.boundary }}</p>
+  </div>
+</section>
+
+<section class="panel wide stock-chart-panel">
+  <div class="panel-head">
+    <h2>K线观察</h2>
+    <span>本地 close 快照</span>
+  </div>
+  {% if chart.price_chart.empty %}
+  <p class="empty">暂无该标的本地 K 线快照。先完成持仓、计划或自选数据落库。</p>
+  {% else %}
+  <div class="chart-canvas">
+    <svg viewBox="0 0 {{ chart.price_chart.width }} {{ chart.price_chart.height }}" role="img" aria-label="本地价格走势图">
+      <rect class="chart-bg" x="0" y="0" width="{{ chart.price_chart.width }}" height="{{ chart.price_chart.height }}"></rect>
+      <line class="chart-grid" x1="28" y1="28" x2="732" y2="28"></line>
+      <line class="chart-grid" x1="28" y1="150" x2="732" y2="150"></line>
+      <line class="chart-grid" x1="28" y1="272" x2="732" y2="272"></line>
+      <polyline class="price-line" points="{{ chart.price_chart.close_path }}"></polyline>
+      {% for ma in chart.price_chart.ma_paths %}
+      {% if ma.available %}
+      <polyline class="ma-line {{ ma.key }}" points="{{ ma.path }}"></polyline>
+      {% endif %}
+      {% endfor %}
+      {% for marker in chart.price_chart.markers %}
+      <circle class="price-marker" cx="{{ marker.x }}" cy="{{ marker.y }}" r="3">
+        <title>{{ marker.date }} close {{ marker.close }}</title>
+      </circle>
+      {% endfor %}
+      <text class="chart-label top" x="36" y="22">{{ chart.price_chart.max }}</text>
+      <text class="chart-label bottom" x="36" y="292">{{ chart.price_chart.min }}</text>
+    </svg>
+  </div>
+  <div class="chart-legend">
+    <span class="legend-dot close"></span><span>收盘价</span>
+    <span class="legend-dot ma5"></span><span>MA5</span>
+    <span class="legend-dot ma20"></span><span>MA20</span>
+    <span class="legend-dot ma60"></span><span>MA60</span>
+  </div>
+  {% endif %}
+</section>
+
+<section class="layout">
+  <div class="panel">
+    <div class="panel-head">
+      <h2>成交量/市值</h2>
+      <span>{{ chart.points|length }} 点</span>
+    </div>
+    {% if chart.price_chart.volume_bars %}
+    <div class="mini-chart">
+      <svg viewBox="0 0 {{ chart.price_chart.width }} 100" role="img" aria-label="成交量柱状图">
+        {% for bar in chart.price_chart.volume_bars %}
+        <rect class="volume-bar" x="{{ bar.x }}" y="{{ bar.y }}" width="{{ bar.width }}" height="{{ bar.height }}">
+          <title>{{ bar.date }} {{ bar.value }}</title>
+        </rect>
+        {% endfor %}
+      </svg>
+    </div>
+    {% else %}
+    <p class="empty">暂无成交量或市值序列。</p>
+    {% endif %}
+  </div>
+
+  <div class="panel">
+    <div class="panel-head">
+      <h2>人气排名</h2>
+      <span>{{ chart.popularity.total or 0 }} 点</span>
+    </div>
+    {% if chart.rank_chart.empty %}
+    <p class="empty">暂无本地人气序列。</p>
+    {% else %}
+    <div class="mini-chart">
+      <svg viewBox="0 0 {{ chart.rank_chart.width }} {{ chart.rank_chart.height }}" role="img" aria-label="人气排名走势">
+        <rect class="chart-bg" x="0" y="0" width="{{ chart.rank_chart.width }}" height="{{ chart.rank_chart.height }}"></rect>
+        <polyline class="rank-line" points="{{ chart.rank_chart.path }}"></polyline>
+        {% for marker in chart.rank_chart.markers %}
+        <circle class="rank-marker" cx="{{ marker.x }}" cy="{{ marker.y }}" r="3">
+          <title>{{ marker.date }} rank {{ marker.rank if marker.rank is not none else marker.score }}</title>
+        </circle>
+        {% endfor %}
+      </svg>
+    </div>
+    {% endif %}
+  </div>
+
+  <div class="panel">
+    <div class="panel-head">
+      <h2>前向收益复盘</h2>
+      <span>T+1 / T+3 / T+5</span>
+    </div>
+    <div class="card-row">
+      {% for row in chart.forward_returns.rows %}
+      <div class="soft-card">
+        <strong>{{ row.label }}</strong>
+        {% if row.available %}
+        <span>{{ row.date }} → {{ row.future_date }}</span>
+        <span>{{ row.forward_return_pct }}%</span>
+        {% else %}
+        <span>样本不足</span>
+        {% endif %}
+      </div>
+      {% endfor %}
+    </div>
+    <p class="muted-line">{{ chart.forward_returns.boundary }}</p>
+  </div>
+</section>
+
+<section class="layout">
+  <div class="panel">
+    <div class="panel-head">
+      <h2>指标状态</h2>
+      <span>仅观察</span>
+    </div>
+    <div class="card-row">
+      {% for indicator in chart.indicators %}
+      <div class="soft-card">
+        <strong>{{ indicator.label }}</strong>
+        <span>{{ indicator.status_label or indicator.status }}</span>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+
+  <div class="panel">
+    <div class="panel-head">
+      <h2>本地上下文</h2>
+      <span>持仓/计划</span>
+    </div>
+    {% set quote = chart.quote or {} %}
+    <dl class="detail-list">
+      <div><dt>价格</dt><dd>{{ quote.last_price if quote.last_price is not none else "-" }}</dd></div>
+      <div><dt>涨跌</dt><dd>{{ quote.pct_change if quote.pct_change is not none else "-" }}</dd></div>
+      <div><dt>动作</dt><dd>{{ quote.action or "无计划动作" }}</dd></div>
+      <div><dt>触发</dt><dd>{{ quote.trigger_condition or "无触发条件" }}</dd></div>
+      <div><dt>来源</dt><dd>{{ quote.source_tags|join(" / ") if quote.source_tags else "local" }}</dd></div>
+    </dl>
+  </div>
+</section>
+
+<details class="panel wide technical-audit">
+  <summary>
+    <strong>技术接口</strong>
+    <span>排查时展开，日常看上方业务结论</span>
+  </summary>
+  <div class="api-grid">
+    {% for hint in chart.api_hints %}
+    <a href="{{ hint }}">{{ hint }}</a>
+    {% endfor %}
+  </div>
+</details>
+{% endblock %}

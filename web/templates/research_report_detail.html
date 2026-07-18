@@ -1,0 +1,140 @@
+{% extends "base.html" %}
+{% block heading %}调研报告详情{% endblock %}
+{% block content %}
+{% set report = data.report %}
+<section class="detail-layout">
+  <div class="detail-head">
+    <a class="back-link" href="/research-reports">返回报告库</a>
+  </div>
+
+  <div class="panel report-hero">
+    <div>
+      <div class="eyebrow">{{ report.report_date }} · {{ report.theme or "Research" }}</div>
+      <h2>{{ report.title }}</h2>
+      <p class="lead-text">{{ report.summary }}</p>
+    </div>
+    <div class="badge-stack">
+      <span>状态：{{ report.status or "-" }}</span>
+      <span>结论：{{ report.decision or "-" }}</span>
+      <span>来源：{{ report.source_path or report.source_url or "-" }}</span>
+    </div>
+  </div>
+
+  <section class="summary-band">
+    {% for metric in data.metrics %}
+    <div class="metric">
+      <span>{{ metric.label }}</span>
+      <strong>{{ metric.value }}{{ metric.unit or "" }}</strong>
+    </div>
+    {% endfor %}
+  </section>
+
+  <div class="panel">
+    <div class="panel-head">
+      <h2>分层结构</h2>
+      <span>{{ data.assets|length }} 条资产映射</span>
+    </div>
+    <div class="bucket-grid">
+      {% for bucket in data.bucket_counts %}
+      <div>
+        <strong>{{ bucket.bucket }}</strong>
+        <span>{{ bucket.count }} 条</span>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+
+  <div class="panel">
+    <div class="panel-head">
+      <h2>观察池与执行状态</h2>
+      <span>只读数据库视图</span>
+    </div>
+    <table>
+      <thead>
+        <tr>
+          <th>分层</th>
+          <th>标的</th>
+          <th>产业角色</th>
+          <th>信号</th>
+          <th>动作状态</th>
+          <th>证据</th>
+        </tr>
+      </thead>
+      <tbody>
+      {% for item in data.assets %}
+        <tr>
+          <td>{{ item.bucket or "-" }}</td>
+          <td>{{ item.symbol }} {{ item.name }}</td>
+          <td>
+            {{ item.role or "-" }}
+            <div class="muted-line">{{ item.leader_label or "" }}</div>
+          </td>
+          <td>{{ item.signal_status or "-" }}</td>
+          <td>{{ item.action_state or "-" }}</td>
+          <td>
+            {{ item.evidence_ids_json|join(", ") if item.evidence_ids_json else "-" }}
+            <div class="muted-line">{{ item.notes or "" }}</div>
+          </td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  <div class="panel">
+    <div class="panel-head">
+      <h2>证据台账</h2>
+      <span>{{ data.evidence|length }} 条</span>
+    </div>
+    <table>
+      <thead>
+        <tr>
+          <th>ID</th>
+          <th>结论</th>
+          <th>来源</th>
+          <th>置信/限制</th>
+        </tr>
+      </thead>
+      <tbody>
+      {% for item in data.evidence %}
+        <tr>
+          <td>{{ item.evidence_id }}</td>
+          <td>
+            {{ item.claim }}
+            <div class="muted-line">{{ item.summary }}</div>
+          </td>
+          <td>
+            {{ item.source_type or "-" }}
+            <div class="muted-line">{{ item.source_url or "" }}</div>
+          </td>
+          <td>
+            {{ item.confidence or "-" }}
+            <div class="muted-line">{{ item.limitations or "" }}</div>
+          </td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  <div class="panel">
+    <div class="panel-head">
+      <h2>漏洞审计</h2>
+      <span>{{ data.loopholes|length }} 条</span>
+    </div>
+    {% if data.loopholes %}
+    <div class="rule-list">
+      {% for item in data.loopholes %}
+      <div>
+        <strong>{{ item.severity or "未分级" }} · {{ item.status or "未标记" }}</strong>
+        <span>{{ item.loophole }}</span>
+        <span>{{ item.fix_or_guardrail }}</span>
+      </div>
+      {% endfor %}
+    </div>
+    {% else %}
+    <p class="empty">暂无漏洞记录。</p>
+    {% endif %}
+  </div>
+</section>
+{% endblock %}

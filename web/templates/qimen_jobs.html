@@ -1,0 +1,66 @@
+{% extends "base.html" %}
+{% block heading %}奇门任务{% endblock %}
+{% block content %}
+<section class="mode-hero">
+  <div>
+    <div class="eyebrow">Qimen Jobs · local</div>
+    <h2>奇门任务</h2>
+    <p>{{ jobs.boundary }}</p>
+    <p class="muted-line">本地任务同步完成，仅用于复制任务列表和状态查询能力。</p>
+  </div>
+  <div class="chip-row">
+    <a href="/qimen{% if data.selected_date %}?date={{ data.selected_date }}{% endif %}">起局</a>
+    <a href="/api/qimen/jobs">jobs API</a>
+    <a href="/qimen/wallet{% if data.selected_date %}?date={{ data.selected_date }}{% endif %}">钱包</a>
+  </div>
+</section>
+
+<section class="summary-band">
+  <div class="metric">
+    <span>任务数</span>
+    <strong>{{ jobs.total }}</strong>
+  </div>
+  <div class="metric">
+    <span>可用点数</span>
+    <strong>{{ balance.balance_points }}</strong>
+  </div>
+  <div class="metric">
+    <span>冻结点数</span>
+    <strong>{{ balance.frozen_points }}</strong>
+  </div>
+  <div class="metric">
+    <span>钱包状态</span>
+    <strong>{{ balance.wallet_status }}</strong>
+  </div>
+</section>
+
+<section class="panel wide">
+  <div class="panel-head">
+    <h2>任务列表</h2>
+    <span>{{ jobs.total }}</span>
+  </div>
+  {% if jobs["items"] %}
+  <div class="table-scroll">
+    <table class="qimen-table">
+      <thead><tr><th>提交时间</th><th>类型</th><th>目标</th><th>状态</th><th>模式</th><th>点数</th><th>完成</th><th>操作</th></tr></thead>
+      <tbody>
+        {% for item in jobs["items"] %}
+        <tr>
+          <td>{{ item.created_at }}</td>
+          <td>{{ item.question_type or "-" }}</td>
+          <td>{{ item.question_goal or "-" }}</td>
+          <td>{{ item.status }}</td>
+          <td>{{ item.mode }}</td>
+          <td>{{ item.charge_points }}</td>
+          <td>{{ item.finished_at or "-" }}</td>
+          <td><a class="table-link" href="/qimen?session={{ item.session_id }}{% if data.selected_date %}&date={{ data.selected_date }}{% endif %}">详情</a></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="empty">还没有本地奇门任务。</p>
+  {% endif %}
+</section>
+{% endblock %}

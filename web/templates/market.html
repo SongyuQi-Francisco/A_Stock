@@ -1,0 +1,604 @@
+{% extends "base.html" %}
+{% block heading %}行情快照{% endblock %}
+{% block content %}
+<section class="mode-hero market-hero">
+  <div>
+    <div class="eyebrow">Market Snapshot · {{ market.quotes.selected_date or "-" }}</div>
+    <h2>本地行情与市场情绪</h2>
+    <p>{{ market.quotes.boundary }}</p>
+    <p class="muted-line">{{ market.index_changes.boundary }}</p>
+  </div>
+  <div class="chip-row">
+    <a href="/api/market-home{{ '?date=' ~ market.quotes.selected_date if market.quotes.selected_date else '' }}">market-home</a>
+    <a href="/api/daily-quotes{{ '?date=' ~ market.quotes.selected_date if market.quotes.selected_date else '' }}">daily-quotes</a>
+    <a href="/api/market-regime{{ '?date=' ~ market.quotes.selected_date if market.quotes.selected_date else '' }}">market-regime</a>
+    <a href="/api/limit-move-distribution{{ '?date=' ~ market.quotes.selected_date if market.quotes.selected_date else '' }}">limit-distribution</a>
+    <a href="{{ market.quote_consensus_url }}">刷新行情共识</a>
+    <a href="{{ market.quote_depth_sample_url }}">盘口抽样 API</a>
+    <a href="{{ market.live_universe_audit_url }}">全市场截面审计</a>
+  </div>
+</section>
+
+{% set depth_readable = market.quote_depth_sample.readable_summary %}
+
+<section class="summary-band">
+  <div class="metric">
+    <span>本地标的</span>
+    <strong>{{ market.quotes.quote_count }}</strong>
+  </div>
+  <div class="metric">
+    <span>指数/主题</span>
+    <strong>{{ market.index_changes["items"]|length }}</strong>
+  </div>
+  <div class="metric">
+    <span>主题热度</span>
+    <strong>{{ market.theme_heat.themes|length }}</strong>
+  </div>
+  <div class="metric">
+    <span>来源</span>
+    <strong>local</strong>
+  </div>
+  <div class="metric">
+    <span>市场状态</span>
+    <strong>{{ market.regime.regime.label }}</strong>
+  </div>
+  <div class="metric">
+    <span>状态分</span>
+    <strong>{{ market.regime.score }}</strong>
+  </div>
+  <div class="metric">
+    <span>涨停/跌停</span>
+    <strong>{{ market.limit_distribution.limit_up_count }} / {{ market.limit_distribution.limit_down_count }}</strong>
+  </div>
+  <div class="metric">
+    <span>上涨占比</span>
+    <strong>{{ market.limit_distribution.breadth_ratio if market.limit_distribution.breadth_ratio is not none else "-" }}</strong>
+  </div>
+  <div class="metric">
+    <span>行情共识</span>
+    <strong>{{ market.quote_consensus.summary.validated if market.quote_consensus.requested else "未刷新" }}</strong>
+  </div>
+  <div class="metric">
+    <span>盘口抽样</span>
+    <strong>{{ depth_readable.state_label }}</strong>
+  </div>
+  <div class="metric">
+    <span>截面审计</span>
+    <strong>{{ market.live_universe_audit.summary.state_label }}</strong>
+  </div>
+</section>
+
+<section
+  class="panel wide market-auto-refresh-panel"
+  data-market-auto-refresh="{{ 'enabled' if market.auto_refresh.enabled else 'disabled' }}"
+  data-refresh-seconds="{{ market.auto_refresh.seconds }}"
+  data-refresh-url="{{ market.auto_refresh.refresh_url }}"
+>
+  <div class="panel-head">
+    <h2>页面轮询观察</h2>
+    <span>{{ market.auto_refresh.state_label }}</span>
+  </div>
+  <div class="market-auto-refresh-grid">
+    <article>
+      <span>刷新内容</span>
+      <strong>{{ market.auto_refresh.refresh_scope }}</strong>
+      <em>只重复打开本地市场页和审计入口。</em>
+    </article>
+    <article>
+      <span>刷新间隔</span>
+      <strong>{{ market.auto_refresh.seconds }} 秒</strong>
+      <em>{% if market.auto_refresh.enabled %}<span data-refresh-countdown>{{ market.auto_refresh.seconds }}</span> 秒后刷新{% else %}默认关闭，需手动开启{% endif %}</em>
+    </article>
+    <article>
+      <span>交易边界</span>
+      <strong>不生成交易许可</strong>
+      <em>{{ market.auto_refresh.next_gate }}</em>
+    </article>
+  </div>
+  <div class="quote-consensus-actions">
+    {% if market.auto_refresh.enabled %}
+    <a href="{{ market.auto_refresh.disable_url }}">关闭轮询</a>
+    {% else %}
+    <a href="{{ market.auto_refresh.enable_url }}">开启轮询</a>
+    {% endif %}
+    {% for item in market.auto_refresh.intervals %}
+    <a class="{{ 'active' if item.active else '' }}" href="{{ item.url }}">{{ item.label }}</a>
+    {% endfor %}
+    <a href="/pre-trade-check{% if market.quotes.selected_date %}?date={{ market.quotes.selected_date }}{% endif %}">交易前检查</a>
+  </div>
+  <p class="muted-line">{{ market.auto_refresh.boundary }}</p>
+</section>
+
+<section
+  class="panel wide market-live-stream-panel"
+  data-market-live-stream="{{ 'enabled' if market.live_stream.enabled else 'disabled' }}"
+  data-stream-url="{{ market.live_stream.stream_url }}"
+>
+  <div class="panel-head">
+    <h2>推送观察</h2>
+    <span data-market-stream-state>{{ market.live_stream.state_label }}</span>
+  </div>
+  <div class="market-auto-refresh-grid">
+    <article>
+      <span>推送内容</span>
+      <strong>{{ market.live_stream.refresh_scope }}</strong>
+      <em>EventSource 兼容层，只推送本地观察事件。</em>
+    </article>
+    <article>
+      <span>最新事件</span>
+      <strong data-market-stream-event>{% if market.live_stream.enabled %}连接中{% else %}未开启{% endif %}</strong>
+      <em data-market-stream-updated>等待市场摘要、行情共识或截面审计事件。</em>
+    </article>
+    <article>
+      <span>交易边界</span>
+      <strong>不生成交易许可</strong>
+      <em>{{ market.live_stream.next_gate }}</em>
+    </article>
+  </div>
+  <div class="quote-consensus-actions">
+    {% if market.live_stream.enabled %}
+    <a href="{{ market.live_stream.disable_url }}">关闭推送</a>
+    {% else %}
+    <a href="{{ market.live_stream.enable_url }}">开启本地推送</a>
+    <a href="{{ market.live_stream.enable_external_url }}">开启含独立报价</a>
+    {% endif %}
+    <a href="{{ market.live_stream.api_url }}">推送 API</a>
+    <a href="/pre-trade-check{% if market.quotes.selected_date %}?date={{ market.quotes.selected_date }}{% endif %}">交易前检查</a>
+  </div>
+  <div class="market-stream-event-box" data-market-stream-detail>
+    推送观察默认关闭；开启后只显示市场摘要、行情共识和截面审计的最新可读事件。
+  </div>
+  <p class="muted-line">{{ market.live_stream.boundary }}</p>
+</section>
+
+<section class="panel wide quote-consensus-panel">
+  <div class="panel-head">
+    <h2>行情共识</h2>
+    <span>{{ "已刷新" if market.quote_consensus.requested else "手动刷新" }}</span>
+  </div>
+  {% if not market.quote_table["items"] %}
+  <p class="empty">当前行情列表没有可刷新标的。</p>
+  {% elif not market.quote_consensus.requested %}
+  <p class="empty">尚未刷新当前行情列表的独立行情共识。刷新后会显示每个可见标的的已验证、单源较弱、缺源或不一致状态。</p>
+  <div class="chip-row">
+    <a href="{{ market.quote_consensus_url }}">刷新行情共识</a>
+    <a href="{{ market.quote_consensus_local_url }}">只看本地快照状态</a>
+  </div>
+  {% else %}
+  <div class="quote-consensus-strip">
+    <span>已验证 {{ market.quote_consensus.summary.validated }}</span>
+    <span>单源较弱 {{ market.quote_consensus.summary.weak }}</span>
+    <span>缺失 {{ market.quote_consensus.summary.missing }}</span>
+    <span>不一致 {{ market.quote_consensus.summary.mismatch }}</span>
+  </div>
+  <p class="muted-line">{{ market.quote_consensus.boundary }}</p>
+  {% endif %}
+</section>
+
+<section class="panel wide quote-consensus-panel market-depth-panel">
+  <div class="panel-head">
+    <h2>市场盘口/报价深度抽样</h2>
+    <span class="state-badge status-{{ depth_readable.state_class }}">{{ depth_readable.state_label }}</span>
+  </div>
+  <p class="muted-line">{{ depth_readable.conclusion }}</p>
+  <div class="quote-consensus-actions">
+    <a href="{{ market.quote_depth_sample_url }}">盘口抽样 API</a>
+    <a href="/pre-trade-check{% if market.quotes.selected_date %}?date={{ market.quotes.selected_date }}{% endif %}">交易前检查</a>
+  </div>
+  <div class="watchlist-health-grid">
+    {% for item in depth_readable.metrics %}
+    <article class="status-{{ item.tone }}">
+      <span>{{ item.label }}</span>
+      <strong>{{ item.value }}</strong>
+      <em>{{ item.note }}</em>
+    </article>
+    {% endfor %}
+  </div>
+  <div class="watchlist-source-grid">
+    {% for item in depth_readable.source_checks %}
+    <article class="status-{{ item.tone }}">
+      <span>{{ item.label }}</span>
+      <strong>{{ item.value }}</strong>
+      <em>{{ item.note }}</em>
+    </article>
+    {% endfor %}
+  </div>
+  {% if market.quote_depth_sample["items"] %}
+  <div class="watchlist-depth-grid">
+    {% for item in market.quote_depth_sample["items"][:6] %}
+    <article class="watchlist-depth-card status-{{ item.state_class }}">
+      <div>
+        <strong>{{ item.symbol }} {{ item.name or "" }}</strong>
+        <span>{{ item.depth_state_label }}</span>
+      </div>
+      <dl>
+        <div><dt>报价</dt><dd>{{ item.price if item.price is not none else "-" }}</dd></div>
+        <div><dt>买卖价差</dt><dd>{{ item.spread if item.spread is not none else "-" }}{% if item.spread_pct is not none %} · {{ item.spread_pct }}%{% endif %}</dd></div>
+        <div><dt>档位</dt><dd>{{ item.bid_count }}/{{ item.ask_count }}</dd></div>
+      </dl>
+      <p>{{ item.note }}</p>
+      <a class="table-link" href="{{ item.links.quote_depth }}">查看盘口 API</a>
+    </article>
+    {% endfor %}
+  </div>
+  {% endif %}
+  <div class="market-live-next">
+    <strong>{{ depth_readable.trade_permission_label }}</strong>
+    <ul class="compact-list">
+      {% for item in depth_readable.next_steps %}
+      <li>{{ item }}</li>
+      {% endfor %}
+    </ul>
+  </div>
+  <p class="muted-line">{{ market.quote_depth_sample.boundary }}</p>
+</section>
+
+<section class="panel wide quote-consensus-panel">
+  <div class="panel-head">
+    <h2>全市场实时截面审计</h2>
+    <span class="state-badge status-{{ market.live_universe_audit.readable_summary.state_class }}">{{ market.live_universe_audit.readable_summary.state_label }}</span>
+  </div>
+  <p class="muted-line">{{ market.live_universe_audit.readable_summary.conclusion }}</p>
+  <div class="quote-consensus-actions">
+    <a href="{{ market.live_universe_audit_url }}">刷新截面审计</a>
+    <a href="{{ market.live_universe_audit_local_url }}">只看 Eastmoney 截面</a>
+    <a href="{{ market.live_universe_audit_api_url }}">API 明细</a>
+  </div>
+  <div class="market-live-audit-grid">
+    {% for item in market.live_universe_audit.readable_summary.metrics %}
+    <article class="status-{{ item.tone }}">
+      <span>{{ item.label }}</span>
+      <strong>{{ item.value }}</strong>
+      <em>{{ item.note }}</em>
+    </article>
+    {% endfor %}
+  </div>
+  <div class="market-live-check-grid">
+    {% for item in market.live_universe_audit.readable_summary.source_checks %}
+    <article class="status-{{ item.tone }}">
+      <span>{{ item.label }}</span>
+      <strong>{{ item.value }}</strong>
+      <em>{{ item.note }}</em>
+    </article>
+    {% endfor %}
+  </div>
+  <div class="market-live-next">
+    <strong>{{ market.live_universe_audit.readable_summary.trade_permission_label }}</strong>
+    <ul class="compact-list">
+      {% for item in market.live_universe_audit.readable_summary.next_steps %}
+      <li>{{ item }}</li>
+      {% endfor %}
+    </ul>
+  </div>
+  <p class="muted-line">{{ market.live_universe_audit.boundary }}</p>
+</section>
+
+<section class="layout">
+  <div class="panel wide">
+    <div class="panel-head">
+      <h2>市场首页总控</h2>
+      <span>{{ market.boundary }}</span>
+    </div>
+    <div class="market-home-grid">
+      {% for card in market.sentiment_cards %}
+      <div class="market-home-card market-tone-{{ card.tone }}">
+        <span>{{ card.label }}</span>
+        <strong>{{ card.value }}</strong>
+        <p>{{ card.detail }}</p>
+      </div>
+      {% endfor %}
+    </div>
+    <div class="table-scroll spacer">
+      <table class="market-table compact-market">
+        <thead><tr><th>主升浪阶段</th><th>状态</th><th>当前值</th><th>说明</th></tr></thead>
+        <tbody>
+          {% for item in market.main_uptrend_stages %}
+          <tr>
+            <td><strong>{{ item.label }}</strong><div class="muted-line">{{ item.key }}</div></td>
+            <td><span class="state-badge state-{{ 'executable_after_trigger' if item.passed else 'conditional_review' }}">{{ "通过" if item.passed else "等待" }}</span></td>
+            <td>{{ item.value if item.value is not none else "-" }}</td>
+            <td>{{ item.description }}<div class="muted-line">{{ item.next_action }}</div></td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% if market.risk_flags %}
+    <div class="muted-line spacer">风险提示</div>
+    <ul class="risk-flag-list">
+      {% for item in market.risk_flags %}
+      <li>{{ item.text }}</li>
+      {% endfor %}
+    </ul>
+    {% endif %}
+    <div class="market-mapping-box">
+      <strong>美股次日映射</strong>
+      <span>{{ market.next_day_mapping.rule }}</span>
+      <div class="chip-row compact-chips">
+        {% for item in market.next_day_mapping.strongest_us %}
+        <span>强：{{ item.name }} {{ item.pct_change if item.pct_change is not none else "-" }}%</span>
+        {% endfor %}
+        {% for item in market.next_day_mapping.weakest_us %}
+        <span>弱：{{ item.name }} {{ item.pct_change if item.pct_change is not none else "-" }}%</span>
+        {% endfor %}
+      </div>
+    </div>
+  </div>
+
+  <div class="panel wide">
+    <div class="panel-head">
+      <h2>策略挖掘候选</h2>
+      <span>{{ market.strategy_mining.shown }} / {{ market.strategy_mining.total }} 个</span>
+    </div>
+    {% if market.strategy_mining.exists and market.strategy_mining["items"] %}
+    <div class="strategy-mining-market-grid">
+      {% for item in market.strategy_mining["items"] %}
+      <article class="strategy-mining-market-card">
+        <div>
+          <strong>{{ item.symbol }} {{ item.name }}</strong>
+          <span>{{ item.bucket or "-" }} · {{ item.score_label or "待评分" }}</span>
+        </div>
+        <div class="strategy-mining-market-score">
+          <strong>{{ item.composite if item.composite is not none else "-" }}</strong>
+          <span>{{ item.gate_label }}</span>
+        </div>
+        <p>{{ item.first_gap or "证据缺口待复核" }}</p>
+        <div class="chip-row compact-chips">
+          <a href="{{ item.chart_url }}{% if market.quotes.selected_date %}&date={{ market.quotes.selected_date }}{% endif %}">图表</a>
+          <a href="{{ item.research_packet_url }}{% if market.quotes.selected_date %}&date={{ market.quotes.selected_date }}{% endif %}">证据包</a>
+          <a href="{{ item.screener_url }}{% if market.quotes.selected_date %}&date={{ market.quotes.selected_date }}{% endif %}">筛选</a>
+        </div>
+      </article>
+      {% endfor %}
+    </div>
+    <div class="market-strategy-summary">
+      <span>交易级数据 {{ market.strategy_mining.trade_grade_count }}</span>
+      <span>待补证据 {{ market.strategy_mining.evidence_gap_count }}</span>
+      <span>{{ market.strategy_mining.as_of or "-" }}</span>
+    </div>
+    <p class="muted-line">{{ market.strategy_mining.boundary }}</p>
+    {% else %}
+    <p class="empty">暂无最新策略挖掘候选。运行策略挖掘后，这里会显示候选摘要和证据入口。</p>
+    {% endif %}
+  </div>
+
+  <div class="panel wide">
+    <div class="panel-head">
+      <h2>市场状态雷达</h2>
+      <span>{{ market.regime.main_uptrend.passed_count }} / {{ market.regime.main_uptrend.confirmations|length }} 确认</span>
+    </div>
+    <div class="intent-result">
+      <div>
+        <span>主升浪状态</span>
+        <strong>{{ "已确认" if market.regime.main_uptrend.confirmed else "未确认" }}</strong>
+      </div>
+      <div>
+        <span>仓位节奏</span>
+        <strong>{{ market.regime.position_plan }}</strong>
+      </div>
+      <div>
+        <span>操作偏向</span>
+        <strong>{{ market.regime.regime.action_bias }}</strong>
+      </div>
+    </div>
+    <div class="score-card-grid spacer">
+      {% for item in market.regime.components %}
+      <div class="score-pill">
+        <span>{{ item.label }}</span>
+        <strong>{{ item.value }}</strong>
+      </div>
+      {% endfor %}
+    </div>
+    <div class="table-scroll spacer">
+      <table class="backtest-table">
+        <thead><tr><th>确认项</th><th>状态</th><th>当前值</th></tr></thead>
+        <tbody>
+          {% for item in market.regime.main_uptrend.confirmations %}
+          <tr>
+            <td><strong>{{ item.label }}</strong><div class="muted-line">{{ item.key }}</div></td>
+            <td><span class="state-badge state-{{ 'executable_after_trigger' if item.passed else 'conditional_review' }}">{{ "通过" if item.passed else "等待" }}</span></td>
+            <td>{{ item.value if item.value is not none else "-" }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% if market.regime.loopholes %}
+    <ul class="risk-flag-list">
+      {% for item in market.regime.loopholes %}
+      <li>{{ item }}</li>
+      {% endfor %}
+    </ul>
+    {% endif %}
+    <p class="muted-line">{{ market.regime.boundary }}</p>
+  </div>
+
+  <div class="panel wide">
+    <div class="panel-head">
+      <h2>涨跌停板分布对比</h2>
+      <span>{{ market.limit_distribution.sample_count }} / {{ market.limit_distribution.total_quotes }} 样本</span>
+    </div>
+    <div class="intent-result">
+      <div>
+        <span>上涨 / 下跌 / 平盘</span>
+        <strong>{{ market.limit_distribution.up_count }} / {{ market.limit_distribution.down_count }} / {{ market.limit_distribution.flat_count }}</strong>
+      </div>
+      <div>
+        <span>上一交易日</span>
+        <strong>{{ market.limit_distribution.previous_date or "暂无" }}</strong>
+      </div>
+      <div>
+        <span>领涨 / 领跌</span>
+        <strong>
+          {{ market.limit_distribution.leaders.up.name if market.limit_distribution.leaders.up else "-" }}
+          /
+          {{ market.limit_distribution.leaders.down.name if market.limit_distribution.leaders.down else "-" }}
+        </strong>
+      </div>
+    </div>
+    <div class="table-scroll spacer">
+      <table class="market-table compact-market">
+        <thead><tr><th>区间</th><th>当前数量</th><th>当前占比</th><th>上一日</th><th>变化</th></tr></thead>
+        <tbody>
+          {% for item in market.limit_distribution.comparison %}
+          <tr>
+            <td><strong>{{ item.label }}</strong><div class="muted-line">{{ item.key }}</div></td>
+            <td>{{ item.count }}</td>
+            <td>{{ item.ratio if item.ratio is not none else "-" }}</td>
+            <td>{{ item.previous_count if item.previous_count is not none else "-" }}</td>
+            <td class="{{ 'gain' if item.count_delta and item.count_delta > 0 else 'loss' if item.count_delta and item.count_delta < 0 else '' }}">{{ item.count_delta if item.count_delta is not none else "-" }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <p class="muted-line">{{ market.limit_distribution.boundary }}</p>
+  </div>
+
+  <div class="panel wide">
+    <div class="panel-head">
+      <h2>行情列表</h2>
+      <span>{{ market.quote_table.total }} / {{ market.quote_table.unfiltered_total }} 个</span>
+    </div>
+    <form class="market-filter-form" method="get" action="/market">
+      {% if data.selected_date %}<input type="hidden" name="date" value="{{ data.selected_date }}">{% endif %}
+      <label for="q">筛选</label>
+      <input id="q" name="q" value="{{ market_filters.q }}" placeholder="代码/名称/计划/自选">
+      <label for="quote_sort">排序字段</label>
+      <select id="quote_sort" name="quote_sort">
+        {% for column in market.quote_table.column_registry %}
+        <option value="{{ column.key }}" {{ "selected" if market.quote_table.sort == column.key else "" }}>{{ column.label }}</option>
+        {% endfor %}
+      </select>
+      <label for="quote_order">顺序</label>
+      <select id="quote_order" name="quote_order">
+        <option value="desc" {{ "selected" if market.quote_table.order != "asc" else "" }}>降序</option>
+        <option value="asc" {{ "selected" if market.quote_table.order == "asc" else "" }}>升序</option>
+      </select>
+      <label for="quote_page_size">每页</label>
+      <input id="quote_page_size" name="quote_page_size" type="number" min="1" max="200" value="{{ market.quote_table.page_size }}">
+      <label for="quote_columns">展示列</label>
+      <input id="quote_columns" name="quote_columns" value="{{ market.quote_table.column_keys }}">
+      <button type="submit">筛选</button>
+    </form>
+    {% if market.quote_table["items"] %}
+    <div class="table-scroll">
+      <table class="market-table">
+        <thead>
+          <tr>
+            {% for column in market.quote_table.columns %}
+            <th>{{ column.label }}</th>
+            {% endfor %}
+            <th>行情共识</th>
+            <th>快照</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for item in market.quote_table["items"] %}
+          {% set qc = market.quote_consensus.by_symbol.get(item.symbol) if market.quote_consensus.by_symbol else none %}
+          <tr>
+            {% for column in market.quote_table.columns %}
+            <td>
+              {% if column.key == "symbol" %}
+              <strong>{{ item.symbol }}</strong>
+              {% elif column.key == "pct_change" or column.key == "pnl_ratio" %}
+              <span class="{{ 'gain' if item[column.key] and item[column.key] > 0 else 'loss' if item[column.key] and item[column.key] < 0 else '' }}">{{ item[column.key] if item[column.key] is not none else "-" }}</span>
+              {% else %}
+              {{ item[column.key] if item[column.key] is not none else "-" }}
+              {% endif %}
+            </td>
+            {% endfor %}
+            <td>
+              {% if qc %}
+              <strong>{{ qc.status_label }}</strong>
+              <div class="muted-line">{{ qc.provider_summary }} · {{ qc.freshness_label }}</div>
+              <div class="muted-line">共识价 {{ qc.consensus_price if qc.consensus_price is not none else "-" }}</div>
+              {% elif market.quote_consensus.requested %}
+              <strong>缺少独立源</strong>
+              <div class="muted-line">只保留本地快照观察</div>
+              {% else %}
+              <strong>未刷新</strong>
+              <div class="muted-line"><a class="table-link" href="{{ market.quote_consensus_url }}">刷新</a></div>
+              {% endif %}
+            </td>
+            <td>
+              <a class="table-link" href="/api/quote?symbol={{ item.symbol }}{% if market.quotes.selected_date %}&date={{ market.quotes.selected_date }}{% endif %}">quote</a>
+              <span class="muted-line"> · </span>
+              <a class="table-link" href="/api/tdx-kline?symbol={{ item.symbol }}">kline</a>
+              <span class="muted-line"> · </span>
+              <a class="table-link" href="{{ item.chart_url }}">图表</a>
+              <span class="muted-line"> · </span>
+              <a class="table-link" href="{{ item.pre_trade_url }}">闸门</a>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <p class="muted-line">{{ market.quote_table.boundary }} · 第 {{ market.quote_table.page }}/{{ market.quote_table.page_count }} 页。</p>
+    {% else %}
+    <p class="empty">暂无本地行情快照。持仓、计划、自选或短线候选落库后会出现在这里。</p>
+    {% endif %}
+  </div>
+
+  <div class="panel wide">
+    <div class="panel-head">
+      <h2>指数与主题变化</h2>
+      <span>{{ market.theme_table.total }} / {{ market.theme_table.unfiltered_total }} 项</span>
+    </div>
+    <form class="market-filter-form" method="get" action="/market">
+      {% if data.selected_date %}<input type="hidden" name="date" value="{{ data.selected_date }}">{% endif %}
+      <label for="theme_q">筛选</label>
+      <input id="theme_q" name="theme_q" value="{{ market_filters.theme_q }}" placeholder="主题/市场/领涨">
+      <label for="theme_sort">排序字段</label>
+      <select id="theme_sort" name="theme_sort">
+        {% for column in market.theme_table.column_registry %}
+        <option value="{{ column.key }}" {{ "selected" if market.theme_table.sort == column.key else "" }}>{{ column.label }}</option>
+        {% endfor %}
+      </select>
+      <label for="theme_order">顺序</label>
+      <select id="theme_order" name="theme_order">
+        <option value="desc" {{ "selected" if market.theme_table.order != "asc" else "" }}>降序</option>
+        <option value="asc" {{ "selected" if market.theme_table.order == "asc" else "" }}>升序</option>
+      </select>
+      <label for="theme_page_size">每页</label>
+      <input id="theme_page_size" name="theme_page_size" type="number" min="1" max="200" value="{{ market.theme_table.page_size }}">
+      <label for="theme_columns">展示列</label>
+      <input id="theme_columns" name="theme_columns" value="{{ market.theme_table.column_keys }}">
+      <button type="submit">筛选</button>
+    </form>
+    <div class="table-scroll">
+      <table class="market-table compact-market">
+        <thead>
+          <tr>
+            {% for column in market.theme_table.columns %}
+            <th>{{ column.label }}</th>
+            {% endfor %}
+            <th>入口</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for item in market.theme_table["items"] %}
+          <tr>
+            {% for column in market.theme_table.columns %}
+            <td>
+              {% if column.key == "pct_change" %}
+              <span class="{{ 'gain' if item.pct_change and item.pct_change > 0 else 'loss' if item.pct_change and item.pct_change < 0 else '' }}">{{ item.pct_change if item.pct_change is not none else "-" }}</span>
+              {% else %}
+              {{ item[column.key] if item[column.key] is not none else "-" }}
+              {% endif %}
+            </td>
+            {% endfor %}
+            <td><a class="table-link" href="{{ item.theme_url }}">行业</a></td>
+          </tr>
+          {% endfor %}
+          {% if not market.theme_table["items"] %}
+          <tr><td colspan="{{ market.theme_table.columns|length + 1 }}">暂无匹配主题。</td></tr>
+          {% endif %}
+        </tbody>
+      </table>
+    </div>
+    <p class="muted-line">{{ market.theme_table.boundary }} · 第 {{ market.theme_table.page }}/{{ market.theme_table.page_count }} 页。</p>
+  </div>
+</section>
+{% endblock %}

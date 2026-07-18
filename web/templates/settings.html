@@ -1,0 +1,419 @@
+{% extends "base.html" %}
+{% block heading %}LLM分析{% endblock %}
+{% block content %}
+<section class="mode-hero">
+  <div>
+    <div class="eyebrow">LLM Analysis · {{ llm.selected_date or data.selected_date or "-" }}</div>
+    <h2>LLM分析工作台</h2>
+    <p>{{ llm.boundary }}</p>
+    <p class="muted-line">对照 aiwuchuan 的主题分层、策略候选、行情候选、板块全景、产业链研报和回测调度入口；本地只读，不接券商。</p>
+  </div>
+  <div class="chip-row">
+    <a href="/api/settings">settings</a>
+    <a href="/api/settings/llm-analysis{{ '?date=' ~ data.selected_date if data.selected_date else '' }}">llm-analysis</a>
+    <a href="/api/ai-matrix/balance">balance</a>
+    <a href="/ai-matrix{% if data.selected_date %}?date={{ data.selected_date }}{% endif %}">AI工作台</a>
+  </div>
+</section>
+
+{% if saved %}
+<section class="notice">
+  <strong>设置已保存。</strong>
+  <span>证据闸仍保持开启，设置不会改变交易许可边界。</span>
+</section>
+{% endif %}
+
+<section class="summary-band">
+  <div class="metric">
+    <span>主题</span>
+    <strong>{{ llm.summary.theme_count }}</strong>
+  </div>
+  <div class="metric">
+    <span>策略候选</span>
+    <strong>{{ llm.summary.strategy_candidate_count }}</strong>
+  </div>
+  <div class="metric">
+    <span>行情候选</span>
+    <strong>{{ llm.summary.market_candidate_count }}</strong>
+  </div>
+  <div class="metric">
+    <span>产业链节点</span>
+    <strong>{{ llm.summary.chain_node_count }}</strong>
+  </div>
+</section>
+
+<section class="layout">
+  <div class="panel wide">
+    <div class="panel-head">
+      <h2>主题分层与策略结论</h2>
+      <span>{{ llm.theme_heat.target_day or "-" }}</span>
+    </div>
+    {% if llm.theme_heat.themes %}
+    <table>
+      <thead>
+        <tr>
+          <th>主题</th>
+          <th>市场</th>
+          <th>涨跌</th>
+          <th>正股占比</th>
+          <th>领涨</th>
+          <th>边界</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for item in llm.theme_heat.themes %}
+        <tr>
+          <td>{{ item.name or item.basket_name or item.code }}</td>
+          <td>{{ item.market or "-" }}</td>
+          <td>{{ item.pct_change if item.pct_change is not none else item.avg_pct_change }}</td>
+          <td>{{ item.positive_ratio_pct or "-" }}</td>
+          <td>{{ item.leader.name if item.leader else "-" }}</td>
+          <td>{{ item.source or "rotation_snapshot" }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+    <p class="empty">暂无主题热度快照。可先运行轮动/行情快照后再复盘。</p>
+    {% endif %}
+    <p class="muted-line">{{ llm.theme_heat.boundary }}</p>
+  </div>
+
+  <div class="panel wide">
+    <div class="panel-head">
+      <h2>个股评估矩阵</h2>
+      <span>{{ llm.stock_matrix_table.total }} / {{ llm.stock_matrix_table.unfiltered_total }}</span>
+    </div>
+    <form class="settings-filter-form" method="get" action="/settings">
+      {% if data.selected_date %}<input type="hidden" name="date" value="{{ data.selected_date }}">{% endif %}
+      <label for="matrix_q">筛选</label>
+      <input id="matrix_q" name="matrix_q" value="{{ settings_filters.matrix_q }}" placeholder="代码/名称/产业链">
+      <label for="matrix_sort">排序字段</label>
+      <select id="matrix_sort" name="matrix_sort">
+        {% for column in llm.stock_matrix_table.column_registry %}
+        <option value="{{ column.key }}" {{ "selected" if llm.stock_matrix_table.sort == column.key else "" }}>{{ column.label }}</option>
+        {% endfor %}
+      </select>
+      <label for="matrix_order">顺序</label>
+      <select id="matrix_order" name="matrix_order">
+        <option value="desc" {{ "selected" if llm.stock_matrix_table.order != "asc" else "" }}>降序</option>
+        <option value="asc" {{ "selected" if llm.stock_matrix_table.order == "asc" else "" }}>升序</option>
+      </select>
+      <label for="matrix_page_size">每页</label>
+      <input id="matrix_page_size" name="matrix_page_size" type="number" min="1" max="200" value="{{ llm.stock_matrix_table.page_size }}">
+      <label for="matrix_columns">展示列</label>
+      <input id="matrix_columns" name="matrix_columns" value="{{ llm.stock_matrix_table.column_keys }}">
+      <button type="submit">筛选</button>
+    </form>
+    <div class="settings-insight-row">
+      <div>
+        <span>可建卡复核</span>
+        <strong>{{ llm.stock_matrix_table.summary.ready_count }}</strong>
+      </div>
+      <div>
+        <span>证据待补</span>
+        <strong>{{ llm.stock_matrix_table.summary.evidence_gap_count }}</strong>
+      </div>
+      <div>
+        <span>页码</span>
+        <strong>{{ llm.stock_matrix_table.page }}/{{ llm.stock_matrix_table.page_count }}</strong>
+      </div>
+    </div>
+    {% if llm.stock_matrix_table["items"] %}
+    <table>
+      <thead>
+        <tr>
+          {% for column in llm.stock_matrix_table.columns %}
+          <th>{{ column.label }}</th>
+          {% endfor %}
+          <th>入口</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for item in llm.stock_matrix_table["items"] %}
+        <tr>
+          {% for column in llm.stock_matrix_table.columns %}
+          <td>{{ item[column.key] if item[column.key] is not none else "-" }}</td>
+          {% endfor %}
+          <td>
+            <a class="table-link" href="{{ item.chart_url }}">行情</a>
+            <a class="table-link" href="{{ item.screener_url }}">筛选</a>
+            <a class="table-link" href="{{ item.pre_trade_url }}">闸门</a>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+    <p class="empty">暂无匹配的个股矩阵记录。</p>
+    {% endif %}
+    <p class="muted-line">{{ llm.stock_matrix_table.boundary }}</p>
+  </div>
+
+  <div class="panel">
+    <div class="panel-head">
+      <h2>行情候选</h2>
+      <span>{{ llm.market_candidates|length }}</span>
+    </div>
+    {% if llm.market_candidates %}
+    <table>
+      <thead>
+        <tr>
+          <th>标的</th>
+          <th>现价</th>
+          <th>涨跌</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for item in llm.market_candidates %}
+        <tr>
+          <td>{{ item.symbol }} {{ item.name }}</td>
+          <td>{{ item.last_price or "-" }}</td>
+          <td>{{ item.pct_change if item.pct_change is not none else "-" }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+    <p class="empty">暂无本地行情候选。</p>
+    {% endif %}
+  </div>
+
+  <div class="panel wide">
+    <div class="panel-head">
+      <h2>板块全景看板</h2>
+      <span>{{ llm.sector_table.total }} / {{ llm.sector_table.unfiltered_total }} 个板块</span>
+    </div>
+    <form class="settings-filter-form" method="get" action="/settings">
+      {% if data.selected_date %}<input type="hidden" name="date" value="{{ data.selected_date }}">{% endif %}
+      <label for="sector_q">筛选</label>
+      <input id="sector_q" name="sector_q" value="{{ settings_filters.sector_q }}" placeholder="板块/ID/关键词">
+      <label for="sector_sort">排序字段</label>
+      <select id="sector_sort" name="sector_sort">
+        {% for column in llm.sector_table.column_registry %}
+        <option value="{{ column.key }}" {{ "selected" if llm.sector_table.sort == column.key else "" }}>{{ column.label }}</option>
+        {% endfor %}
+      </select>
+      <label for="sector_order">顺序</label>
+      <select id="sector_order" name="sector_order">
+        <option value="desc" {{ "selected" if llm.sector_table.order != "asc" else "" }}>降序</option>
+        <option value="asc" {{ "selected" if llm.sector_table.order == "asc" else "" }}>升序</option>
+      </select>
+      <label for="sector_page_size">每页</label>
+      <input id="sector_page_size" name="sector_page_size" type="number" min="1" max="200" value="{{ llm.sector_table.page_size }}">
+      <label for="sector_columns">展示列</label>
+      <input id="sector_columns" name="sector_columns" value="{{ llm.sector_table.column_keys }}">
+      <button type="submit">筛选</button>
+    </form>
+    <div class="settings-insight-grid">
+      <div>
+        <strong>轮动上行</strong>
+        {% for item in llm.sector_table.insights.rotation_up %}
+        <span>{{ item.sector_name }} · {{ item.change_pct if item.change_pct is not none else "-" }}%</span>
+        {% else %}
+        <span>暂无</span>
+        {% endfor %}
+      </div>
+      <div>
+        <strong>低吸观察</strong>
+        {% for item in llm.sector_table.insights.dip_watch %}
+        <span>{{ item.sector_name }} · {{ item.positive_ratio_pct if item.positive_ratio_pct is not none else "-" }}%</span>
+        {% else %}
+        <span>暂无</span>
+        {% endfor %}
+      </div>
+      <div>
+        <strong>高位风险</strong>
+        {% for item in llm.sector_table.insights.high_risk %}
+        <span>{{ item.sector_name }} · 热度 {{ item.heat_score if item.heat_score is not none else "-" }}</span>
+        {% else %}
+        <span>暂无</span>
+        {% endfor %}
+      </div>
+    </div>
+    {% if llm.sector_table["items"] %}
+    <table>
+      <thead>
+        <tr>
+          {% for column in llm.sector_table.columns %}
+          <th>{{ column.label }}</th>
+          {% endfor %}
+          <th>入口</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for item in llm.sector_table["items"] %}
+        <tr>
+          {% for column in llm.sector_table.columns %}
+          <td>{{ item[column.key] if item[column.key] is not none else "-" }}</td>
+          {% endfor %}
+          <td>
+            <a class="table-link" href="{{ item.screener_url }}">筛选</a>
+            <a class="table-link" href="/api/sector-panorama-series?sector={{ item.sector_key }}{% if data.selected_date %}&date={{ data.selected_date }}{% endif %}">趋势</a>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+    <p class="empty">暂无匹配的板块全景数据。</p>
+    {% endif %}
+    <p class="muted-line">{{ llm.sector_table.boundary }} · 趋势序列 {{ llm.sector_table.trend_series|length }} 条。</p>
+  </div>
+
+  <div class="panel wide">
+    <div class="panel-head">
+      <h2>产业链研报分析</h2>
+      <span>{{ llm.industry_chain_report.as_of or "-" }}</span>
+    </div>
+    <p class="muted-line">{{ llm.industry_chain_report.summary }}</p>
+    {% if llm.industry_chain_report.chain_nodes %}
+    <table>
+      <thead>
+        <tr>
+          <th>产业链节点</th>
+          <th>候选数</th>
+          <th>平均分</th>
+          <th>代表标的</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for node in llm.industry_chain_report.chain_nodes %}
+        <tr>
+          <td>{{ node.chain_node }}</td>
+          <td>{{ node.candidate_count }}</td>
+          <td>{{ node.avg_composite if node.avg_composite is not none else "-" }}</td>
+          <td>
+            {% for candidate in node.candidates[:3] %}
+            {{ candidate.symbol }} {{ candidate.name }}{% if not loop.last %} / {% endif %}
+            {% endfor %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+    <p class="empty">暂无产业链节点。等待观察池或研报输入后生成。</p>
+    {% endif %}
+    <p class="muted-line">{{ llm.industry_chain_report.boundary }}</p>
+  </div>
+
+  <div class="panel">
+    <div class="panel-head">
+      <h2>回测任务</h2>
+      <span>{{ llm.backtest.queue.worker_status }}</span>
+    </div>
+    <ul class="compact-list">
+      {% for item in llm.backtest.versions %}
+      <li>{{ item.strategy_name }} · {{ item.version_no }} · {{ item.metrics.total_return_pct if item.metrics else "-" }}%</li>
+      {% else %}
+      <li>暂无本地回测策略版本。</li>
+      {% endfor %}
+    </ul>
+    <p class="muted-line">{{ llm.backtest.queue.boundary }}</p>
+  </div>
+
+  <div class="panel">
+    <div class="panel-head">
+      <h2>接口对照</h2>
+      <span>{{ llm.api_hints|length }}</span>
+    </div>
+    <div class="chip-row">
+      {% for hint in llm.api_hints %}
+      <a href="{{ hint }}{% if data.selected_date and '?' not in hint %}?date={{ data.selected_date }}{% endif %}">{{ hint }}</a>
+      {% endfor %}
+    </div>
+  </div>
+
+  <div class="panel wide">
+    <div class="panel-head">
+      <h2>运行参数</h2>
+      <span>{{ settings.updated_at or "default" }}</span>
+    </div>
+    <form class="settings-form" method="post" action="/settings">
+      {% if data.selected_date %}<input type="hidden" name="date" value="{{ data.selected_date }}">{% endif %}
+      <label for="model_provider">提供方</label>
+      <select id="model_provider" name="model_provider">
+        {% for option in ["local", "openai_compatible", "custom_router"] %}
+        <option value="{{ option }}" {{ "selected" if settings.model_provider == option else "" }}>{{ option }}</option>
+        {% endfor %}
+      </select>
+      <label for="model_name">模型名</label>
+      <input id="model_name" name="model_name" value="{{ settings.model_name }}">
+      <label for="default_mode">默认模式</label>
+      <select id="default_mode" name="default_mode">
+        {% for option in ["decision_matrix", "trade_gate", "research", "backtest"] %}
+        <option value="{{ option }}" {{ "selected" if settings.default_mode == option else "" }}>{{ option }}</option>
+        {% endfor %}
+      </select>
+      <label for="response_style">响应风格</label>
+      <select id="response_style" name="response_style">
+        {% for option in ["gate_first", "evidence_first", "research_first", "concise"] %}
+        <option value="{{ option }}" {{ "selected" if settings.response_style == option else "" }}>{{ option }}</option>
+        {% endfor %}
+      </select>
+      <label for="daily_points">日额度</label>
+      <input id="daily_points" name="daily_points" type="number" min="0" step="1" value="{{ settings.daily_points }}">
+      <label for="cost_per_task">单次扣点</label>
+      <input id="cost_per_task" name="cost_per_task" type="number" min="0" step="1" value="{{ settings.cost_per_task }}">
+      <input type="hidden" name="real_time_search_default" value="false">
+      <label class="checkbox-label" for="real_time_search_default">
+        <input id="real_time_search_default" name="real_time_search_default" type="checkbox" value="true" {{ "checked" if settings.real_time_search_default else "" }}>
+        实时搜索默认开启
+      </label>
+      <input type="hidden" name="evidence_gate_required" value="true">
+      <label class="checkbox-label" for="evidence_gate_required">
+        <input id="evidence_gate_required" name="evidence_gate_required" type="checkbox" value="true" checked disabled>
+        证据闸强制开启
+      </label>
+      <button type="submit">保存</button>
+    </form>
+  </div>
+
+  <div class="panel">
+    <div class="panel-head">
+      <h2>允许输出</h2>
+      <span>{{ settings.allowed_outputs|length }}</span>
+    </div>
+    <ul class="compact-list">
+      {% for item in settings.allowed_outputs %}
+      <li>{{ item }}</li>
+      {% endfor %}
+    </ul>
+  </div>
+
+  <div class="panel">
+    <div class="panel-head">
+      <h2>禁止输出</h2>
+      <span>{{ settings.blocked_outputs|length }}</span>
+    </div>
+    <ul class="compact-list">
+      {% for item in settings.blocked_outputs %}
+      <li>{{ item }}</li>
+      {% endfor %}
+    </ul>
+  </div>
+
+  <div class="panel wide">
+    <div class="panel-head">
+      <h2>本地额度</h2>
+      <span>{{ balance.billing_state }}</span>
+    </div>
+    <div class="intent-result">
+      <div>
+        <span>已用</span>
+        <strong>{{ balance.used_points }}</strong>
+      </div>
+      <div>
+        <span>剩余</span>
+        <strong>{{ balance.remaining_points }}</strong>
+      </div>
+      <div>
+        <span>任务</span>
+        <strong>{{ balance.task_count }}</strong>
+      </div>
+    </div>
+    <p class="muted-line">{{ balance.boundary }}</p>
+  </div>
+</section>
+{% endblock %}

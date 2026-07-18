@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ title or "A_Stock Dashboard" }}</title>
+  <link rel="stylesheet" href="/static/styles.css?v=factor-matrix-export-20260710">
+</head>
+<body class="{% block body_class %}{% endblock %}">
+  {% set nav_query = "" %}
+  {% if data is defined %}
+    {% set encoded_account = data.selected_account|urlencode if data.selected_account else "" %}
+    {% if encoded_account %}
+      {% set nav_query = "?account=" ~ encoded_account %}
+    {% endif %}
+  {% endif %}
+  <header class="topbar">
+    <div>
+      <div class="eyebrow">A_Stock v0.1</div>
+      <h1>{% block heading %}实盘总览{% endblock %}</h1>
+    </div>
+    <nav aria-label="Dashboard navigation">
+      {% block nav_links %}
+      <a href="/screener{{ nav_query }}{% if nav_query %}&{% else %}?{% endif %}source_pool=quant_factor_snapshots">量化因子</a>
+      <a href="/market{{ nav_query }}">大盘情绪</a>
+      <a href="/x-sentiment{{ nav_query }}">X舆情</a>
+      <a href="/sectors{{ nav_query }}">行业资金</a>
+      <a href="/positions{{ nav_query }}">实盘信息</a>
+      {% if data is defined and data.selected_date %}
+      <a href="/days/{{ data.selected_date }}{% if data.selected_account %}?account={{ data.selected_account|urlencode }}{% endif %}">操作复盘</a>
+      {% endif %}
+      <a href="/plans{{ nav_query }}">明日计划</a>
+      <a href="/watchlist{{ nav_query }}">观察池</a>
+      {% endblock %}
+    </nav>
+  </header>
+  <main>
+    {% if data is defined and data.db_exists and data.investment_accounts %}
+    <div class="account-switcher" aria-label="实盘账户切换">
+      <span>账户</span>
+      {% for account in data.investment_accounts %}
+      <a class="{{ 'active' if account.account_name == data.selected_account else '' }}" href="{{ request.url.path }}?account={{ account.account_name|urlencode }}">{{ account.account_name }}</a>
+      {% endfor %}
+    </div>
+    {% endif %}
+    {% if data is defined and data.date_fallback %}
+    <div class="notice slim">
+      当前账户没有 {{ data.requested_date }} 的实盘数据，已切换到 {{ data.selected_account }} 最新交易日 {{ data.selected_date }}。
+    </div>
+    {% endif %}
+    {% if data is defined and data.auto_update and data.auto_update.enabled %}
+      {% set auto_positions = data.auto_update.positions %}
+      {% set auto_watchlist = data.auto_update.watchlist %}
+      {% if data.auto_update.initialized_day or auto_positions.status in ["missing_payload", "error"] or auto_watchlist.status == "error" %}
+      <div class="notice slim">
+        自动更新：{{ data.auto_update.target_date or data.auto_update.today }}；自选 {{ auto_watchlist.status }}；持仓 {{ auto_positions.status }}。
+      </div>
+      {% endif %}
+    {% endif %}
+    {% if data is defined and data.db_exists and data.available_days %}
+    <form class="day-switcher" method="get" action="{{ request.url.path }}">
+      {% if data.selected_account %}
+      <input type="hidden" name="account" value="{{ data.selected_account }}">
+      {% endif %}
+      <input type="hidden" name="date_mode" value="history">
+      <label for="dashboard-date">交易日</label>
+      <select id="dashboard-date" name="date" onchange="this.form.submit()">
+        {% for day in data.available_days %}
+        <option value="{{ day.trading_day }}" {{ "selected" if day.trading_day == data.selected_date else "" }}>{{ day.trading_day }}</option>
+        {% endfor %}
+      </select>
+      <button type="submit">切换</button>
+      <a href="/days/{{ data.selected_date }}{% if data.selected_account %}?account={{ data.selected_account|urlencode }}{% endif %}">查看当日档案</a>
+    </form>
+    {% endif %}
+    {% block content %}{% endblock %}
+  </main>
+  <script src="/static/app.js?v=factor-matrix-export-20260710"></script>
+</body>
+</html>

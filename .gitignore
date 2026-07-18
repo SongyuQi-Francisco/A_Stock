@@ -1,0 +1,39 @@
+# Local databases and derived data
+data/*.db
+data/*.db-*
+db/*.db
+db/*.db-*
+db/*.sqlite
+db/*.sqlite-*
+db/*.sqlite3
+db/*.sqlite3-*
+config/monitor.env
+
+# Generated working files and research caches
+tmp/
+research_system/archives/
+research_system/reports/official_pdf_cache*/
+
+# Private screenshots and raw exports
+股票/实盘/*/input/00_当日记录.md
+股票/实盘/*/input/screenshots/
+股票/实盘/*/output/
+股票/实盘/*/raw/
+股票/实盘/*/monitor/
+股票/实盘/*/*.png
+股票/实盘/*/*.jpg
+股票/实盘/*/*.jpeg
+股票/实盘/*/*.webp
+股票/实盘/*/input/*.csv
+股票/实盘/*/input/*.xlsx
+股票/实盘/*/input/*.xls
+
+# Python/runtime cache
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.coverage
+logs/
+
+# macOS
+.DS_Store

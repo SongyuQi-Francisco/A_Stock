@@ -1,0 +1,66 @@
+{% extends "base.html" %}
+{% block heading %}奇门日志{% endblock %}
+{% block content %}
+<section class="mode-hero">
+  <div>
+    <div class="eyebrow">Admin · qimen logs</div>
+    <h2>奇门操作日志</h2>
+    <p>记录本地 qimen 管理动作、目标对象和补充字段，方便审计兑换码、任务和钱包调整。</p>
+    <p class="muted-line">日志只覆盖本地工作台动作，不代表远端 aiwuchuan 后台记录。</p>
+  </div>
+  <div class="chip-row">
+    <a href="/api/qimen/admin/logs">logs API</a>
+    <a href="/admin/qimen/billing{% if data.selected_date %}?date={{ data.selected_date }}{% endif %}">账单</a>
+    <a href="/admin/qimen/jobs{% if data.selected_date %}?date={{ data.selected_date }}{% endif %}">任务</a>
+  </div>
+</section>
+
+<section class="panel wide">
+  <div class="panel-head">
+    <h2>筛选</h2>
+    <span>{{ logs.total }}</span>
+  </div>
+  <form method="get" action="/admin/qimen/logs" class="operation-form stacked">
+    {% if data.selected_date %}<input type="hidden" name="date" value="{{ data.selected_date }}">{% endif %}
+    <label for="log-action">动作</label>
+    <select id="log-action" name="action">
+      <option value="">全部</option>
+      {% for item in logs.actions %}
+      <option value="{{ item.action }}" {{ "selected" if filters.action == item.action else "" }}>{{ item.action }} ({{ item.count }})</option>
+      {% endfor %}
+    </select>
+    <label for="log-keyword">关键词</label>
+    <input id="log-keyword" name="keyword" value="{{ filters.keyword }}">
+    <button type="submit">查询</button>
+  </form>
+</section>
+
+<section class="panel wide">
+  <div class="panel-head">
+    <h2>日志列表</h2>
+    <span>{{ logs.total }}</span>
+  </div>
+  {% if logs["items"] %}
+  <div class="table-scroll">
+    <table class="subscription-table">
+      <thead><tr><th>时间</th><th>操作人</th><th>动作</th><th>对象</th><th>用户</th><th>备注</th><th>字段</th></tr></thead>
+      <tbody>
+        {% for item in logs["items"] %}
+        <tr>
+          <td>{{ item.created_at }}</td>
+          <td>{{ item.operator_username }}</td>
+          <td>{{ item.action }}</td>
+          <td>{{ item.target_type }} / {{ item.target_id }}</td>
+          <td>{{ item.target_username }}</td>
+          <td>{{ item.note or "-" }}</td>
+          <td>{{ item.action_detail }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="empty">还没有 qimen 管理日志。</p>
+  {% endif %}
+</section>
+{% endblock %}

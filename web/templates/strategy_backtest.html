@@ -1,0 +1,466 @@
+{% extends "base.html" %}
+{% block heading %}策略回测{% endblock %}
+{% block content %}
+<section class="mode-hero">
+  <div>
+    <div class="eyebrow">Backtest · local snapshot</div>
+    <h2>策略回测与对比</h2>
+    <p>{{ backtest.boundary }}</p>
+    <p class="muted-line">数据源：本地 <code>positions.current_price</code> 收盘快照；不是全市场历史行情库。</p>
+  </div>
+  <div class="chip-row">
+    <a href="/api/backtest">backtest</a>
+    <a href="/api/backtest/dsl">dsl</a>
+    <a href="/api/backtest/field-registry">fields</a>
+    <a href="/api/backtest/export?strategy={{ form.strategy }}&symbols={{ form.symbols }}&start={{ form.start }}&end={{ form.end }}&initial_cash={{ form.initial_cash }}&top_n={{ form.top_n }}">export</a>
+    <a href="/api/backtest/compare">compare</a>
+    <a href="/api/backtest/evolve">evolve</a>
+    <a href="/api/backtest/experiment-records">records</a>
+    <a href="/api/backtest/strategy-versions">versions</a>
+    <a href="/api/backtest/queue-status">queue</a>
+    <a href="/api/backtest/night-batch">night batch</a>
+    <a href="/api/strategies/?source_page=backtest">strategies</a>
+  </div>
+</section>
+
+<section class="summary-band">
+  <div class="metric">
+    <span>总收益</span>
+    <strong>{{ backtest.metrics.total_return_pct if backtest.metrics.total_return_pct is not none else "-" }}%</strong>
+  </div>
+  <div class="metric">
+    <span>最大回撤</span>
+    <strong>{{ backtest.metrics.max_drawdown_pct if backtest.metrics.max_drawdown_pct is not none else "-" }}%</strong>
+  </div>
+  <div class="metric">
+    <span>胜率</span>
+    <strong>{{ backtest.metrics.win_rate_pct if backtest.metrics.win_rate_pct is not none else "-" }}%</strong>
+  </div>
+  <div class="metric">
+    <span>样本天数</span>
+    <strong>{{ backtest.metrics.sample_days }}</strong>
+  </div>
+  <div class="metric">
+    <span>策略版本</span>
+    <strong>{{ versions.total }}</strong>
+  </div>
+  <div class="metric">
+    <span>队列状态</span>
+    <strong>{{ queue.worker_status }}</strong>
+  </div>
+  <div class="metric">
+    <span>综合评分</span>
+    <strong>{{ backtest.evaluation.score if backtest.evaluation else "-" }}</strong>
+  </div>
+  <div class="metric">
+    <span>样本质量</span>
+    <strong>{{ backtest.evaluation.quality_label if backtest.evaluation else "-" }}</strong>
+  </div>
+</section>
+
+<section class="panel wide">
+  <div class="panel-head">
+    <h2>可解释评分</h2>
+    <span>{{ backtest.evaluation.formula if backtest.evaluation else "本地样本评分" }}</span>
+  </div>
+  {% if backtest.evaluation %}
+  <div class="score-card-grid">
+    {% for item in backtest.evaluation.breakdown %}
+    <div class="score-pill">
+      <span>{{ item.label }}</span>
+      <strong>{{ item.value }}</strong>
+    </div>
+    {% endfor %}
+    <div class="score-pill">
+      <span>夏普</span>
+      <strong>{{ backtest.evaluation.sharpe_ratio if backtest.evaluation.sharpe_ratio is not none else "-" }}</strong>
+    </div>
+  </div>
+  {% if backtest.evaluation.risk_flags %}
+  <ul class="risk-flag-list">
+    {% for item in backtest.evaluation.risk_flags %}
+    <li>{{ item }}</li>
+    {% endfor %}
+  </ul>
+  {% endif %}
+  <p class="muted-line">{{ backtest.evaluation.risk_note }}</p>
+  {% else %}
+  <p class="empty">暂无评分。</p>
+  {% endif %}
+</section>
+
+<section class="panel wide">
+  <div class="panel-head">
+    <h2>回测参数</h2>
+    <span>{{ backtest.label }}</span>
+  </div>
+  <form class="backtest-form" method="get" action="/strategy-backtest">
+    {% if data.selected_date %}<input type="hidden" name="date" value="{{ data.selected_date }}">{% endif %}
+    <label for="strategy">策略</label>
+    <select id="strategy" name="strategy">
+      {% for item in strategies %}
+      <option value="{{ item.key }}" {{ "selected" if form.strategy == item.key else "" }}>{{ item.label }}</option>
+      {% endfor %}
+    </select>
+    <label for="symbols">标的</label>
+    <input id="symbols" name="symbols" value="{{ form.symbols }}" placeholder="手动策略填代码，如 603629,002463">
+    <label for="start">开始</label>
+    <input id="start" name="start" type="date" value="{{ form.start }}">
+    <label for="end">结束</label>
+    <input id="end" name="end" type="date" value="{{ form.end }}">
+    <label for="initial_cash">本金</label>
+    <input id="initial_cash" name="initial_cash" type="number" min="1000" step="1000" value="{{ form.initial_cash }}">
+    <label for="top_n">TopN</label>
+    <input id="top_n" name="top_n" type="number" min="1" max="30" value="{{ form.top_n }}">
+    <button type="submit">运行</button>
+  </form>
+</section>
+
+<section class="panel wide">
+  <div class="panel-head">
+    <h2>自定义条件</h2>
+    <span>至少 {{ filter_registry.min_required_filters }} 条</span>
+  </div>
+  <form class="custom-filter-form" method="get" action="/strategy-backtest">
+    {% if data.selected_date %}<input type="hidden" name="date" value="{{ data.selected_date }}">{% endif %}
+    <input type="hidden" name="strategy" value="custom_filter">
+    <input type="hidden" name="symbols" value="{{ form.symbols }}">
+    <input type="hidden" name="start" value="{{ form.start }}">
+    <input type="hidden" name="end" value="{{ form.end }}">
+    <input type="hidden" name="initial_cash" value="{{ form.initial_cash }}">
+    <input type="hidden" name="top_n" value="{{ form.top_n }}">
+    {% for row in form.filter_rows %}
+    <label for="filter{{ row.index }}_field">字段{{ row.index }}</label>
+    <select id="filter{{ row.index }}_field" name="filter{{ row.index }}_field">
+      {% for field in filter_registry.fields %}
+      <option value="{{ field.key }}" {{ "selected" if row.field == field.key else "" }}>{{ field.label }}</option>
+      {% endfor %}
+    </select>
+    <select name="filter{{ row.index }}_op" aria-label="条件{{ row.index }}操作符">
+      {% for op in [">=", ">", "<=", "<", "=", "!=", "contains", "in", "not in"] %}
+      <option value="{{ op }}" {{ "selected" if row.op == op else "" }}>{{ op }}</option>
+      {% endfor %}
+    </select>
+    <input name="filter{{ row.index }}_value" value="{{ row.value }}" placeholder="值">
+    {% endfor %}
+    <button type="submit">运行自定义回测</button>
+    <a class="table-link" href="/api/backtest/export?strategy={{ form.strategy }}&symbols={{ form.symbols }}&start={{ form.start }}&end={{ form.end }}&initial_cash={{ form.initial_cash }}&top_n={{ form.top_n }}">导出CSV</a>
+  </form>
+  {% if backtest.custom_filter %}
+  <div class="intent-result custom-filter-summary">
+    <div>
+      <span>字段池</span>
+      <strong>{{ backtest.custom_filter.dataset_count }}</strong>
+    </div>
+    <div>
+      <span>有效条件</span>
+      <strong>{{ backtest.custom_filter.valid_count }}</strong>
+    </div>
+    <div>
+      <span>命中样本</span>
+      <strong>{{ backtest.custom_filter.match_count }}</strong>
+    </div>
+  </div>
+  {% if backtest.custom_filter.blocker %}
+  <p class="muted-line">{{ backtest.custom_filter.blocker }}</p>
+  {% endif %}
+  <p class="muted-line">{{ backtest.custom_filter.boundary }}</p>
+  {% else %}
+  <p class="muted-line">{{ filter_registry.boundary }}</p>
+  {% endif %}
+  <p class="muted-line">近N日累计涨跌幅条件已映射为 return_1d_pct / return_3d_pct / return_5d_pct / return_7d_pct / return_20d_pct，全部基于本地收盘快照。</p>
+</section>
+
+<section class="panel wide">
+  <div class="panel-head">
+    <h2>策略 DSL</h2>
+    <span>白名单回测描述</span>
+  </div>
+  <form class="backtest-dsl-form" method="get" action="/strategy-backtest">
+    {% if data.selected_date %}<input type="hidden" name="date" value="{{ data.selected_date }}">{% endif %}
+    <label for="backtest-dsl">DSL</label>
+    <textarea id="backtest-dsl" name="dsl" rows="6" placeholder="universe: existing_positions&#10;where: current_price >= 10 and return_1d_pct >= 5&#10;top_n: 5&#10;initial_cash: 100000&#10;rebalance: equal_weight">{{ form.dsl }}</textarea>
+    <button type="submit">运行 DSL</button>
+  </form>
+  {% if dsl %}
+  <div class="intent-result custom-filter-summary">
+    <div>
+      <span>状态</span>
+      <strong>{{ dsl.status }}</strong>
+    </div>
+    <div>
+      <span>命中标的</span>
+      <strong>{{ dsl.compiled.selected_symbols|join(" / ") if dsl.compiled.selected_symbols else "-" }}</strong>
+    </div>
+    <div>
+      <span>总收益</span>
+      <strong>{{ dsl.result.metrics.total_return_pct if dsl.result and dsl.result.metrics.total_return_pct is not none else "-" }}%</strong>
+    </div>
+  </div>
+  {% if dsl.preflight.invalid %}
+  <ul class="risk-flag-list">
+    {% for item in dsl.preflight.invalid %}
+    <li>{{ item.detail }}</li>
+    {% endfor %}
+  </ul>
+  {% endif %}
+  <p class="muted-line">{{ dsl.boundary }}</p>
+  {% else %}
+  <p class="muted-line">支持 universe、where、symbols、start、end、initial_cash、top_n、sort_by、order_dir、rebalance；where 复用表达式白名单，不支持任意代码。</p>
+  {% endif %}
+</section>
+
+<section class="panel wide">
+  <div class="panel-head">
+    <h2>我的策略</h2>
+    <span>{{ saved_strategies.total }} 条</span>
+  </div>
+  <form class="strategy-save-form" method="post" action="/strategy-backtest/strategies/save">
+    <input type="hidden" name="redirect" value="{{ request.url.path }}{% if request.url.query %}?{{ request.url.query }}{% endif %}">
+    <input type="hidden" name="strategy" value="{{ form.strategy }}">
+    <input type="hidden" name="symbols" value="{{ form.symbols }}">
+    <input type="hidden" name="start" value="{{ form.start }}">
+    <input type="hidden" name="end" value="{{ form.end }}">
+    <input type="hidden" name="initial_cash" value="{{ form.initial_cash }}">
+    <input type="hidden" name="top_n" value="{{ form.top_n }}">
+    <input type="hidden" name="dsl" value="{{ form.dsl }}">
+    {% for row in form.filter_rows %}
+    <input type="hidden" name="filter{{ row.index }}_field" value="{{ row.field }}">
+    <input type="hidden" name="filter{{ row.index }}_op" value="{{ row.op }}">
+    <input type="hidden" name="filter{{ row.index }}_value" value="{{ row.value }}">
+    {% endfor %}
+    <label for="backtest_strategy_name">名称</label>
+    <input id="backtest_strategy_name" name="name" value="回测策略 {{ backtest.label }}">
+    <button type="submit">保存策略</button>
+  </form>
+  {% if saved_strategies["items"] %}
+  <div class="table-scroll strategy-library">
+    <table class="backtest-table">
+      <thead><tr><th>策略</th><th>来源</th><th>反馈</th><th>动作</th></tr></thead>
+      <tbody>
+        {% for item in saved_strategies["items"] %}
+        <tr>
+          <td>
+            <strong>{{ item.name }}</strong>
+            <div class="muted-line">{{ item.updated_at }} · {{ item.owner_username }}</div>
+            <div class="muted-line">{{ item.boundary }}</div>
+          </td>
+          <td>{{ item.source_page }}</td>
+          <td>{{ item.like_count }} / {{ item.dislike_count }}</td>
+          <td class="strategy-actions">
+            <a class="table-link" href="{{ item.apply_url }}">应用</a>
+            <form method="post" action="/strategies/{{ item.id }}/vote-form">
+              <input type="hidden" name="redirect" value="{{ request.url.path }}{% if request.url.query %}?{{ request.url.query }}{% endif %}">
+              <input type="hidden" name="vote" value="1">
+              <button type="submit">点赞</button>
+            </form>
+            <form method="post" action="/strategies/{{ item.id }}/vote-form">
+              <input type="hidden" name="redirect" value="{{ request.url.path }}{% if request.url.query %}?{{ request.url.query }}{% endif %}">
+              <input type="hidden" name="vote" value="-1">
+              <button type="submit">点踩</button>
+            </form>
+            <form method="post" action="/strategies/{{ item.id }}/delete-form">
+              <input type="hidden" name="redirect" value="{{ request.url.path }}{% if request.url.query %}?{{ request.url.query }}{% endif %}">
+              <button type="submit">删除</button>
+            </form>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="empty">暂无已保存策略。</p>
+  {% endif %}
+</section>
+
+<section class="layout">
+  <div class="panel wide">
+    <div class="panel-head">
+      <h2>入选标的</h2>
+      <span>{{ backtest.included_symbols|length }} 个</span>
+    </div>
+    {% if backtest.included_symbols %}
+    <div class="table-scroll">
+      <table class="backtest-table">
+        <thead>
+          <tr>
+            <th>标的</th>
+            <th>区间</th>
+            <th>首价</th>
+            <th>末价</th>
+            <th>收益</th>
+            <th>样本点</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for item in backtest.included_symbols %}
+          <tr>
+            <td><strong>{{ item.symbol }} {{ item.name }}</strong></td>
+            <td>{{ item.first_day }} 至 {{ item.last_day }}</td>
+            <td>{{ item.first_close }}</td>
+            <td>{{ item.last_close }}</td>
+            <td class="{{ 'gain' if item.return_pct and item.return_pct > 0 else 'loss' if item.return_pct and item.return_pct < 0 else '' }}">{{ item.return_pct if item.return_pct is not none else "-" }}%</td>
+            <td>{{ item.sample_points }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <p class="empty">本地快照不足，当前参数无法形成有效回测。</p>
+    {% endif %}
+  </div>
+
+  <div class="panel wide">
+    <div class="panel-head">
+      <h2>净值曲线</h2>
+      <span>{{ backtest.equity_curve|length }} 点</span>
+    </div>
+    {% if backtest.equity_curve %}
+    <div class="equity-strip">
+      {% for point in backtest.equity_curve[-12:] %}
+      {% set pct = ((point.equity / backtest.initial_cash) * 100) if backtest.initial_cash else 100 %}
+      <div style="height: {{ 20 + (pct if pct < 120 else 120) * 0.45 }}px" title="{{ point.date }} {{ point.equity }}"></div>
+      {% endfor %}
+    </div>
+    <div class="table-scroll">
+      <table class="backtest-table compact-market">
+        <thead><tr><th>日期</th><th>净值</th><th>日收益</th><th>参与标的</th></tr></thead>
+        <tbody>
+          {% for point in backtest.equity_curve[-10:] %}
+          <tr>
+            <td>{{ point.date }}</td>
+            <td>{{ point.equity }}</td>
+            <td class="{{ 'gain' if point.daily_return_pct and point.daily_return_pct > 0 else 'loss' if point.daily_return_pct and point.daily_return_pct < 0 else '' }}">{{ point.daily_return_pct if point.daily_return_pct is not none else "-" }}%</td>
+            <td>{{ point.active_symbols }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <p class="empty">暂无净值曲线。</p>
+    {% endif %}
+  </div>
+
+  <div class="panel wide">
+    <div class="panel-head">
+      <h2>策略对比</h2>
+      <span>winner: {{ comparison.winner or "-" }}</span>
+    </div>
+    <div class="table-scroll">
+      <table class="backtest-table">
+        <thead><tr><th>策略</th><th>收益</th><th>回撤</th><th>胜率</th><th>样本</th><th>标的</th></tr></thead>
+        <tbody>
+          {% for run in comparison.runs %}
+          <tr>
+            <td><strong>{{ run.label }}</strong><div class="muted-line">{{ run.strategy }}</div></td>
+            <td>{{ run.metrics.total_return_pct if run.metrics.total_return_pct is not none else "-" }}%</td>
+            <td>{{ run.metrics.max_drawdown_pct if run.metrics.max_drawdown_pct is not none else "-" }}%</td>
+            <td>{{ run.metrics.win_rate_pct if run.metrics.win_rate_pct is not none else "-" }}%</td>
+            <td>{{ run.metrics.sample_days }}</td>
+            <td>{{ run.included_symbols|map(attribute="symbol")|join(" / ") }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <p class="muted-line">{{ comparison.boundary }}</p>
+  </div>
+
+  <div class="panel">
+    <div class="panel-head">
+      <h2>参数演化</h2>
+      <span>TopN</span>
+    </div>
+    <div class="decision-list">
+      {% for item in evolution.candidates %}
+      <div>
+        <strong>Top {{ item.top_n }} · {{ item.metrics.total_return_pct if item.metrics.total_return_pct is not none else "-" }}%</strong>
+        <span>回撤 {{ item.metrics.max_drawdown_pct if item.metrics.max_drawdown_pct is not none else "-" }}% · {{ item.included_symbols|join(" / ") }}</span>
+        <span>
+          <a class="table-link" href="/strategy-backtest?strategy={{ item.strategy }}&top_n={{ item.top_n }}&initial_cash={{ form.initial_cash }}{% if form.start %}&start={{ form.start }}{% endif %}{% if form.end %}&end={{ form.end }}{% endif %}">仅应用条件</a>
+          <a class="table-link" href="/strategy-backtest?strategy={{ item.strategy }}&top_n={{ item.top_n }}&initial_cash={{ form.initial_cash }}{% if form.start %}&start={{ form.start }}{% endif %}{% if form.end %}&end={{ form.end }}{% endif %}">一键再回测</a>
+        </span>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+
+  <div class="panel">
+    <div class="panel-head">
+      <h2>实验记录</h2>
+      <span>{{ records.records|length }} 条</span>
+    </div>
+    <div class="decision-list">
+      {% for item in records.records %}
+      <div>
+        <strong>{{ item.record_id }}</strong>
+        <span>{{ item.status }} · {{ item.data_source }} · {{ item.risk_note }}</span>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+
+  <div class="panel wide">
+    <div class="panel-head">
+      <h2>策略版本</h2>
+      <span>{{ versions.total }}</span>
+    </div>
+    <div class="table-scroll">
+      <table class="backtest-table">
+        <thead><tr><th>策略</th><th>版本</th><th>任务</th><th>缓存</th><th>收益</th><th>样本</th></tr></thead>
+        <tbody>
+          {% for item in versions["items"] %}
+          <tr>
+            <td><strong>{{ item.strategy_name }}</strong><div class="muted-line">{{ item.strategy_id }}</div></td>
+            <td>{{ item.version_no }}</td>
+            <td><a class="table-link" href="/strategy-backtest/task/{{ item.task_id }}{% if data.selected_date %}?date={{ data.selected_date }}{% endif %}">{{ item.task_id }}</a></td>
+            <td>{{ "yes" if item.cached else "no_data" }}</td>
+            <td>{{ item.metrics.total_return_pct if item.metrics.total_return_pct is not none else "-" }}%</td>
+            <td>{{ item.sample.symbol_count }} / {{ item.sample.available_symbol_count }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <p class="muted-line">{{ versions.boundary }}</p>
+  </div>
+
+  <div class="panel wide">
+    <div class="panel-head">
+      <h2>队列与夜批次</h2>
+      <span>{{ queue.worker_status }}</span>
+    </div>
+    <div class="intent-result">
+      <div>
+        <span>等待</span>
+        <strong>{{ queue.queue_waiting }}</strong>
+      </div>
+      <div>
+        <span>完成</span>
+        <strong>{{ queue.queue_finished }}</strong>
+      </div>
+      <div>
+        <span>批次</span>
+        <strong>{{ night_batch.batch_id }}</strong>
+      </div>
+    </div>
+    <p class="muted-line">{{ schedule.boundary }}</p>
+    <p class="muted-line">{{ night_batch.boundary }}</p>
+  </div>
+
+  <div class="panel wide">
+    <div class="panel-head">
+      <h2>假设与护栏</h2>
+      <span>必须阅读</span>
+    </div>
+    <ol class="step-list">
+      {% for item in backtest.assumptions %}
+      <li>{{ item }}</li>
+      {% endfor %}
+    </ol>
+  </div>
+</section>
+{% endblock %}

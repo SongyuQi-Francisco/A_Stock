@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% block heading %}{{ title }}{% endblock %}
+{% block content %}
+<section class="layout single">
+  <div class="panel wide">
+    <div class="panel-head">
+      <h2>{{ title }}</h2>
+      <span>{{ data.selected_date or "-" }} · {{ data.selected_account or "-" }}</span>
+    </div>
+    {% if kind == "positions" %}
+      {% set db_status = data.db_first_status or {} %}
+      {% set latest_sync = db_status.latest_successful_sync %}
+      <div class="sync-status-line">
+        <span class="state-badge status-{{ 'validated' if db_status.ready else 'missing' }}">{{ "数据库就绪" if db_status.ready else "等待同步" }}</span>
+        <span>持仓快照 <strong>{{ data.positions_date or data.selected_date or "-" }}</strong></span>
+        <span>持仓 <strong>{{ db_status.position_count if db_status.position_count is not none else data.positions|length }}</strong> 行</span>
+        {% if latest_sync %}
+        <span>最近同步 <strong>{{ latest_sync.source }} · {{ latest_sync.sync_type }}</strong></span>
+        <span>写入 <strong>{{ latest_sync.rows_inserted or 0 }}</strong> / 更新 <strong>{{ latest_sync.rows_updated or 0 }}</strong></span>
+        {% else %}
+        <span>暂无同步记录</span>
+        {% endif %}
+      </div>
+      {% include "partials/positions_table.html" %}
+      <div class="spacer"></div>
+      <div class="panel-head"><h2>做T建议</h2></div>
+      {% include "partials/t_actions_table.html" %}
+    {% elif kind == "plans" %}
+      {% include "partials/action_plans_table.html" %}
+    {% elif kind == "short-term" %}
+      {% include "partials/short_table.html" %}
+    {% elif kind == "loopholes" %}
+      {% include "partials/loopholes_table.html" %}
+    {% endif %}
+  </div>
+</section>
+{% endblock %}

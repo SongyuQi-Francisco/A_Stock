@@ -1,0 +1,106 @@
+{% extends "base.html" %}
+{% block heading %}订阅核对{% endblock %}
+{% block content %}
+<section class="mode-hero">
+  <div>
+    <div class="eyebrow">Admin · subscription payments</div>
+    <h2>订阅与充值核对</h2>
+    <p>{{ payments.boundary }}</p>
+    <p class="muted-line">本地记录用于复制订单核对和导出流程，不代表真实收款或自动开通。</p>
+  </div>
+  <div class="chip-row">
+    <a href="/api/ai-matrix/admin/subscription-payments?status={{ filters.status }}&category={{ filters.category }}&keyword={{ filters.keyword|urlencode }}">payments API</a>
+    <a href="/api/ai-matrix/admin/subscription-payments/export?status={{ filters.status }}&category={{ filters.category }}&keyword={{ filters.keyword|urlencode }}">export</a>
+    <a href="/subscription-account-points{% if data.selected_date %}?date={{ data.selected_date }}{% endif %}">订阅页</a>
+  </div>
+</section>
+
+<section class="summary-band">
+  <div class="metric">
+    <span>总记录</span>
+    <strong>{{ payments.summary.total_count }}</strong>
+  </div>
+  <div class="metric">
+    <span>待核对</span>
+    <strong>{{ payments.summary.pending_count }}</strong>
+  </div>
+  <div class="metric">
+    <span>已处理</span>
+    <strong>{{ payments.summary.processed_count }}</strong>
+  </div>
+  <div class="metric">
+    <span>金额</span>
+    <strong>¥{{ "%.2f"|format(payments.summary.total_amount) }}</strong>
+  </div>
+</section>
+
+<section class="panel wide">
+  <div class="panel-head">
+    <h2>记录列表</h2>
+    <span>{{ payments.total }}</span>
+  </div>
+  <form method="get" action="/admin/subscription-payments" class="operation-form stacked">
+    {% if data.selected_date %}<input type="hidden" name="date" value="{{ data.selected_date }}">{% endif %}
+    <label for="payment-status">状态筛选</label>
+    <select id="payment-status" name="status">
+      <option value="" {{ "selected" if not filters.status else "" }}>全部状态</option>
+      <option value="pending" {{ "selected" if filters.status == "pending" else "" }}>pending</option>
+      <option value="processed" {{ "selected" if filters.status == "processed" else "" }}>processed</option>
+    </select>
+    <label for="payment-category">类型筛选</label>
+    <select id="payment-category" name="category">
+      <option value="" {{ "selected" if not filters.category else "" }}>全部类型</option>
+      <option value="subscription" {{ "selected" if filters.category == "subscription" else "" }}>订阅套餐</option>
+      <option value="points" {{ "selected" if filters.category == "points" else "" }}>点数充值</option>
+    </select>
+    <label for="payment-keyword">搜索</label>
+    <input id="payment-keyword" name="keyword" value="{{ filters.keyword }}" placeholder="订单号 / 联系方式 / 商品 / 后四位">
+    <button type="submit">筛选</button>
+    <a class="table-link" href="/admin/subscription-payments{% if data.selected_date %}?date={{ data.selected_date }}{% endif %}">重置筛选</a>
+  </form>
+  {% if payments["items"] %}
+  <div class="table-scroll">
+    <table class="subscription-table">
+      <thead><tr><th>时间</th><th>订单号</th><th>商品</th><th>联系方式</th><th>尾号</th><th>金额</th><th>类型</th><th>状态</th><th>处理</th></tr></thead>
+      <tbody>
+        {% for item in payments["items"] %}
+        <tr>
+          <td>{{ item.created_at }}</td>
+          <td>{{ item.order_no }}</td>
+          <td>{{ item.product_name }}</td>
+          <td>{{ item.contact or "-" }}</td>
+          <td>{{ item.payment_order_tail or "-" }}</td>
+          <td>¥{{ "%.2f"|format(item.total_price) }}</td>
+          <td>{{ item.product_category }}</td>
+          <td>{{ item.status }}</td>
+          <td>
+            {% if item.status != "processed" %}
+            <form method="post" action="/admin/subscription-payments/{{ item.id }}/processed" class="inline-form">
+              {% if data.selected_date %}<input type="hidden" name="date" value="{{ data.selected_date }}">{% endif %}
+              <input type="hidden" name="status" value="{{ filters.status }}">
+              <input type="hidden" name="category" value="{{ filters.category }}">
+              <input type="hidden" name="keyword" value="{{ filters.keyword }}">
+              <input type="hidden" name="admin_note" value="本地已核对">
+              <button type="submit">标记</button>
+            </form>
+            {% else %}
+            {{ item.admin_note or "已处理" }}
+            {% endif %}
+            <form method="post" action="/admin/subscription-payments/{{ item.id }}/delete" class="inline-form">
+              {% if data.selected_date %}<input type="hidden" name="date" value="{{ data.selected_date }}">{% endif %}
+              <input type="hidden" name="status" value="{{ filters.status }}">
+              <input type="hidden" name="category" value="{{ filters.category }}">
+              <input type="hidden" name="keyword" value="{{ filters.keyword }}">
+              <button type="submit">删除</button>
+            </form>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="empty">还没有订阅或充值核对记录。</p>
+  {% endif %}
+</section>
+{% endblock %}

@@ -1,0 +1,123 @@
+{% extends "base.html" %}
+{% block heading %}科技轮动监控{% endblock %}
+{% block content %}
+{% set signal = rotation.latest_signal %}
+{% if not data.db_exists %}
+<section class="notice">
+  <strong>数据库还没有初始化。</strong>
+  <span>运行 <code>python3 tools/a_stock_harness.py init-db</code> 后再刷新。</span>
+</section>
+{% elif not signal %}
+<section class="layout single">
+  <div class="panel wide">
+    <div class="panel-head">
+      <h2>暂无轮动快照</h2>
+      <span>{{ rotation.target_day or "-" }}</span>
+    </div>
+    <p class="empty">运行 <code>python3 tools/a_stock_harness.py tech-rotation-once --date {{ rotation.target_day or "YYYY-MM-DD" }}</code> 后，这里会显示中美科技资金走向。</p>
+  </div>
+</section>
+{% else %}
+<section class="summary-band">
+  <div class="metric">
+    <span>轮动状态</span>
+    <strong>{{ signal.state }}</strong>
+  </div>
+  <div class="metric">
+    <span>高位 AI</span>
+    <strong>{{ "%.2f"|format(signal.high_ai_score) if signal.high_ai_score is not none else "-" }}</strong>
+  </div>
+  <div class="metric">
+    <span>低位科技</span>
+    <strong>{{ "%.2f"|format(signal.low_tech_score) if signal.low_tech_score is not none else "-" }}</strong>
+  </div>
+  <div class="metric">
+    <span>美股 AI</span>
+    <strong>{{ "%.2f"|format(signal.us_ai_score) if signal.us_ai_score is not none else "-" }}</strong>
+  </div>
+</section>
+
+<section class="layout">
+  <div class="panel wide rotation-hero">
+    <div>
+      <div class="eyebrow">{{ signal.captured_at }} · {{ signal.evidence_state }}</div>
+      <h2>{{ signal.headline }}</h2>
+      <p class="lead-text">{{ signal.action_bias }}</p>
+    </div>
+    <div class="badge-stack">
+      <span>美股低位映射：{{ "%.2f"|format(signal.us_low_tech_score) if signal.us_low_tech_score is not none else "-" }}</span>
+      <span>推送状态：{{ signal.delivery_status }}</span>
+      <span>边界：信号候选，不自动下单</span>
+    </div>
+  </div>
+
+  <div class="panel wide">
+    <div class="panel-head">
+      <h2>主题篮子</h2>
+      <span>{{ rotation.snapshots|length }} 组</span>
+    </div>
+    <table>
+      <thead>
+        <tr>
+          <th>市场</th>
+          <th>分组</th>
+          <th>主题</th>
+          <th>报价</th>
+          <th>均涨跌</th>
+          <th>上涨占比</th>
+          <th>领涨/拖累</th>
+          <th>数据状态</th>
+        </tr>
+      </thead>
+      <tbody>
+      {% for item in rotation.snapshots %}
+        <tr>
+          <td>{{ item.market }}</td>
+          <td>{{ item.group_key }}</td>
+          <td>{{ item.basket_name }}</td>
+          <td>{{ item.quote_count }}</td>
+          <td class="{{ 'gain' if item.avg_pct_change and item.avg_pct_change > 0 else 'loss' if item.avg_pct_change and item.avg_pct_change < 0 else '' }}">
+            {{ "%.2f%%"|format(item.avg_pct_change) if item.avg_pct_change is not none else "-" }}
+          </td>
+          <td>{{ "%.0f%%"|format(item.positive_ratio * 100) if item.positive_ratio is not none else "-" }}</td>
+          <td>
+            {{ item.leader_json.symbol or "-" }} {{ item.leader_json.name or "" }}
+            <div class="muted-line">拖累：{{ item.laggard_json.symbol or "-" }} {{ item.laggard_json.name or "" }}</div>
+          </td>
+          <td>
+            {{ item.source_status }}
+            <div class="muted-line">{{ item.source_note or "" }}</div>
+          </td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  <div class="panel">
+    <div class="panel-head"><h2>你该如何观察</h2></div>
+    <div class="decision-list">
+      {% for row in signal.observation_guide_json %}
+      <div>
+        <strong>{{ row.stage }}</strong>
+        <span>看：{{ row.watch }}</span>
+        <em>{{ row.meaning }}</em>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+
+  <div class="panel">
+    <div class="panel-head"><h2>漏洞与防护</h2></div>
+    <div class="decision-list">
+      {% for row in signal.loopholes_json %}
+      <div>
+        <strong>{{ row.loophole }}</strong>
+        <span>{{ row.guardrail }}</span>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+</section>
+{% endif %}
+{% endblock %}

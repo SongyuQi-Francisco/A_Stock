@@ -1,0 +1,353 @@
+{% extends "base.html" %}
+{% block heading %}实盘总览{% endblock %}
+{% block content %}
+{% if not data.db_exists %}
+<section class="notice">
+  <strong>数据库还没有初始化。</strong>
+  <span>运行 <code>python3 tools/a_stock_harness.py init-db</code> 后再刷新。</span>
+</section>
+{% else %}
+<section class="summary-band">
+  <div class="metric">
+    <span>交易日</span>
+    <strong>{{ data.trading_day.trading_day if data.trading_day else "-" }}</strong>
+  </div>
+  <div class="metric">
+    <span>总资产</span>
+    <strong>{{ "%.2f"|format(data.account_snapshot.total_assets) if data.account_snapshot and data.account_snapshot.total_assets is not none else "-" }}</strong>
+  </div>
+  <div class="metric">
+    <span>当日盈亏</span>
+    <strong class="{{ 'gain' if data.account_snapshot and data.account_snapshot.daily_pnl and data.account_snapshot.daily_pnl > 0 else 'loss' if data.account_snapshot and data.account_snapshot.daily_pnl and data.account_snapshot.daily_pnl < 0 else '' }}">
+      {{ "%.2f"|format(data.account_snapshot.daily_pnl) if data.account_snapshot and data.account_snapshot.daily_pnl is not none else "-" }}
+      {%- if data.account_snapshot and data.account_snapshot.fields_json and data.account_snapshot.fields_json.get("daily_pnl_ratio") is not none -%}
+        {{ " " }}({{ "%.2f%%"|format(data.account_snapshot.fields_json.get("daily_pnl_ratio")) }})
+      {%- endif -%}
+    </strong>
+  </div>
+  <div class="metric">
+    <span>仓位</span>
+    <strong>{{ "%.2f%%"|format(data.account_snapshot.position_ratio) if data.account_snapshot and data.account_snapshot.position_ratio is not none else "-" }}</strong>
+  </div>
+</section>
+
+<section class="layout">
+  {% set watch_pool = pools.current_watch_pool if pools is defined else {} %}
+  {% set right_pool = pools.right_side_tracking_pool if pools is defined else {} %}
+  <div class="panel dashboard-watch-pool">
+    <div class="panel-head">
+      <h2>当前标的观察池</h2>
+      <a class="table-link" href="/watchlist{% if data.selected_account %}?account={{ data.selected_account|urlencode }}{% endif %}">打开观察池</a>
+    </div>
+    <div class="dashboard-pool-metrics">
+      <span>{{ watch_pool.total or 0 }} 个标的</span>
+      <span>{{ watch_pool.group_count or 0 }} 个分组</span>
+      <span>只观察</span>
+    </div>
+    {% if watch_pool["items"] %}
+    <ul class="action-list dashboard-pool-list">
+      {% for item in watch_pool["items"][:8] %}
+      <li>
+        <div class="dashboard-pool-row-head">
+          <a class="advice-link" href="{{ item.links.stock_chart }}"><strong>{{ item.symbol }} {{ item.name or "" }}</strong></a>
+          <span class="state-badge status-{{ item.state_class }}">{{ item.state_label }}</span>
+        </div>
+        <span>{{ item.group_name }}{% if item.bucket %} · {{ item.bucket }}{% endif %} · {{ item.holding_label }}</span>
+        <span>{{ item.thesis or item.plan_action or item.evidence_state_label or "等待证据和技术触发" }}</span>
+        {% if item.support_level or item.breakout_level %}
+        <div class="dashboard-pool-levels">
+          {% if item.support_level %}<span>支撑 {{ item.support_level }}</span>{% endif %}
+          {% if item.breakout_level %}<span>触发 {{ item.breakout_level }}</span>{% endif %}
+        </div>
+        {% endif %}
+        <div class="dashboard-pool-actions">
+          <a href="{{ item.links.stock_chart }}">图表</a>
+          <a href="{{ item.links.operations }}">操作台</a>
+          <a href="{{ item.links.pre_trade_check }}">预检</a>
+        </div>
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    <p class="empty">暂无当前观察标的。</p>
+    {% endif %}
+    <p class="muted-line">{{ watch_pool.boundary }}</p>
+  </div>
+
+  <div class="panel dashboard-right-pool">
+    <div class="panel-head">
+      <h2>右侧交易跟踪池</h2>
+      <span>{{ right_pool.active_count or 0 }} 条 active{% if right_pool.latest_target_day %} · {{ right_pool.latest_target_day }}{% endif %}</span>
+    </div>
+    {% if right_pool["items"] %}
+    <ul class="action-list dashboard-pool-list">
+      {% for item in right_pool["items"] %}
+      <li>
+        <div class="dashboard-pool-row-head">
+          <a class="advice-link" href="{{ item.links.stock_chart }}"><strong>{{ item.symbol }} {{ item.name or "" }} · {{ item.action }}</strong></a>
+          <span class="state-badge status-{{ item.state_class }}">{{ item.state_label }}</span>
+        </div>
+        <span>{{ item.target_day }} · {{ item.priority or "-" }} · {{ item.watch_mode or item.reason_category or "right_side" }}</span>
+        <span>{{ item.logic_summary or item.trigger_condition or "等待右侧确认" }}</span>
+        <span>{{ item.price_or_indicator_range or item.tomorrow_watch }}</span>
+        <div class="dashboard-pool-levels">
+          {% if item.support_level %}<span>支撑 {{ item.support_level }}</span>{% endif %}
+          {% if item.breakout_level %}<span>触发 {{ item.breakout_level }}</span>{% endif %}
+        </div>
+        <div class="dashboard-pool-actions">
+          <a href="{{ item.links.stock_chart }}">图表</a>
+          <a href="{{ item.links.operations }}">复核</a>
+          <a href="{{ item.links.pre_trade_check }}">预检</a>
+        </div>
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    <p class="empty">当前账户暂无 active 右侧跟踪规则。</p>
+    {% endif %}
+    <p class="muted-line">{{ right_pool.boundary }}</p>
+  </div>
+
+  {% if data.investment_accounts %}
+  <div class="panel wide">
+    <div class="panel-head">
+      <h2>持仓账户档案</h2>
+      <span>{{ data.investment_accounts|length }} 个</span>
+    </div>
+    <table>
+      <thead><tr><th>账户</th><th>策略偏好</th><th>目标分仓</th><th>风控</th><th>状态</th></tr></thead>
+      <tbody>
+      {% for account in data.investment_accounts %}
+        {% set allocation = account.target_allocation or {} %}
+        {% set risk = account.risk_policy or {} %}
+        <tr>
+          <td>{{ account.account_name }}</td>
+          <td>{{ account.strategy_profile or "-" }}</td>
+          <td>
+            高股息 {{ allocation.get("high_dividend_compounding", {}).get("target_pct", "-") }} /
+            AI链 {{ allocation.get("ai_chain_quality", {}).get("target_pct", "-") }}
+          </td>
+          <td>{{ risk.get("summary", account.source_note or "-") }}</td>
+          <td>{{ account.status }}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% endif %}
+
+  <div class="panel wide mode-teaser">
+    <div class="panel-head">
+      <h2>投资模式 v0.1</h2>
+      <a class="table-link" href="/mode{{ '?date=' ~ data.selected_date if data.selected_date else '' }}">查看完整模式</a>
+    </div>
+    <div class="mode-teaser-grid">
+      <div>
+        <span>目标约束</span>
+        <strong>50% 年化 / 15% 最大回撤</strong>
+      </div>
+      <div>
+        <span>6.12 复盘结论</span>
+        <strong>先降集中度，再谈进攻</strong>
+      </div>
+      <div>
+        <span>下一交易日研究总闸</span>
+        <strong>OPERATIONAL_RESEARCH_ONLY：先同步当日账户/成交并完成风险闸门；不输出总仓位动作</strong>
+      </div>
+    </div>
+  </div>
+
+  {% if selection and selection.exists %}
+  <div class="panel wide">
+    <div class="panel-head">
+      <h2>选股观察四因子</h2>
+      <a class="table-link" href="/selection-observation{{ '?date=' ~ data.selected_date if data.selected_date else '' }}">查看量化面板</a>
+    </div>
+    <div class="selection-teaser-grid">
+      {% for factor in selection.factor_definitions %}
+      <div>
+        <span>{{ factor.label }}</span>
+        <strong>{{ selection.factor_averages.get(factor.key, "-") }}</strong>
+        <div class="score-track">
+          <div class="score-fill" style="width: {{ selection.factor_averages.get(factor.key, 0) }}%"></div>
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+    {% if selection.top_candidates %}
+    <div class="muted-line">当前最高分：{{ selection.top_candidates[0].name }} {{ selection.top_candidates[0].composite }}；低于硬证据门的标的保持观察或等待补证据。</div>
+    {% endif %}
+  </div>
+  {% endif %}
+
+  <div class="panel wide">
+    <div class="panel-head">
+      <h2>发现到交易闸门</h2>
+      <a class="table-link" href="/operations{{ '?date=' ~ data.selected_date if data.selected_date else '' }}">进入操作台</a>
+    </div>
+    <div class="mode-teaser-grid">
+      <div>
+        <span>今日线索</span>
+        <strong>{{ data.information_leads|length }} 条</strong>
+      </div>
+      <div>
+        <span>批准观察卡</span>
+        <strong>{{ data.entry_cards|selectattr("status", "equalto", "approved_observation")|list|length }} 张</strong>
+      </div>
+      <div>
+        <span>主动研究任务</span>
+        <strong>{{ data.research_tasks|length }} 条</strong>
+      </div>
+    </div>
+    {% if data.entry_cards %}
+    <div class="muted-line">
+      最新建仓卡：{{ data.entry_cards[0].card_id }} · {{ data.entry_cards[0].symbol }} {{ data.entry_cards[0].name }} · {{ data.entry_cards[0].status }}
+    </div>
+    {% else %}
+    <div class="muted-line">没有 approved 建仓卡时，不允许新增买入观察。</div>
+    {% endif %}
+  </div>
+
+  <div class="panel wide">
+    <div class="panel-head">
+      <h2>交易纪律试运行</h2>
+      <span>近 {{ data.discipline_metrics.window_size }} 个交易日</span>
+    </div>
+    <div class="mode-teaser-grid">
+      <div>
+        <span>今日买入</span>
+        <strong>{{ data.discipline_metrics.selected_day.buy_trades }} 笔</strong>
+      </div>
+      <div>
+        <span>今日无卡买入</span>
+        <strong>{{ data.discipline_metrics.selected_day.no_card_violation_buys }} 笔</strong>
+      </div>
+      <div>
+        <span>近7日闸门破坏</span>
+        <strong>{{ data.discipline_metrics.rolling.gate_breach_buys }} 笔</strong>
+      </div>
+    </div>
+    <div class="muted-line">
+      今日状态：{{ data.discipline_metrics.selected_day.gate_state }}；
+      目标是连续 7 个交易日无建仓卡买入为 0，二手信息刺激买入为 0。
+    </div>
+  </div>
+
+  <div class="panel wide">
+    <div class="panel-head">
+      <h2>最新调研报告</h2>
+      <span>{{ data.research_reports|length }} 份</span>
+    </div>
+    {% if data.research_reports %}
+    <table>
+      <thead><tr><th>日期</th><th>主题</th><th>结论</th><th>数据</th></tr></thead>
+      <tbody>
+      {% for item in data.research_reports[:5] %}
+        <tr>
+          <td>{{ item.report_date }}</td>
+          <td>
+            <a class="table-link" href="/research-reports/{{ item.id }}">{{ item.title }}</a>
+            <div class="muted-line">{{ item.theme or "" }}</div>
+          </td>
+          <td>
+            {{ item.decision or item.summary or "-" }}
+            <div class="muted-line">{{ item.status or "" }}</div>
+          </td>
+          <td>{{ item.asset_count }} 标的 / {{ item.evidence_count }} 证据 / {{ item.loophole_count }} 漏洞</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+    <p class="empty">暂无调研报告。</p>
+    {% endif %}
+  </div>
+
+  <div class="panel wide">
+    <div class="panel-head">
+      <h2>资产曲线</h2>
+      <span>{{ data.asset_history|length }} 个交易日</span>
+    </div>
+    <canvas id="assetChart" height="150" data-series='{{ data.asset_history|tojson }}'></canvas>
+  </div>
+
+  <div class="panel wide">
+    <div class="panel-head">
+      <h2>逐笔操作复盘</h2>
+      <span>{{ data.trades|length }} 笔</span>
+    </div>
+    {% include "partials/trades_table.html" %}
+  </div>
+
+  <div class="panel">
+    <div class="panel-head">
+      <h2>明日计划</h2>
+      <span>{{ data.daily_action_plans|length }} 条</span>
+    </div>
+    {% if data.daily_action_plans %}
+    <ul class="action-list">
+      {% for item in data.daily_action_plans[:6] %}
+      <li>
+        <a class="advice-link" href="/advice/plan/{{ item.id }}"><strong>{{ item.symbol }} {{ item.name }} · {{ item.action }}</strong></a>
+        <span>{{ item.fields_json.logic_summary if item.fields_json and item.fields_json.logic_summary else item.trigger_condition or "等待条件" }}</span>
+        <span>{{ item.fields_json.tomorrow_watch if item.fields_json and item.fields_json.tomorrow_watch else "" }}</span>
+        <em>{{ item.status or item.risk_level or "未标记" }}</em>
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    <p class="empty">暂无明日计划。</p>
+    {% endif %}
+  </div>
+
+  <div class="panel wide">
+    <div class="panel-head">
+      <h2>持仓</h2>
+      <span>{{ data.positions|length }} 个标的</span>
+    </div>
+    {% include "partials/positions_table.html" %}
+  </div>
+
+  <div class="panel">
+    <div class="panel-head">
+      <h2>做T建议</h2>
+      <span>{{ data.t_strategy_actions|length }} 条</span>
+    </div>
+    {% if data.t_strategy_actions %}
+    <ul class="action-list">
+      {% for item in data.t_strategy_actions[:6] %}
+      <li>
+        <a class="advice-link" href="/advice/t/{{ item.id }}"><strong>{{ item.symbol }} {{ item.name }} · {{ item.action }}</strong></a>
+        <span>{{ item.fields_json.logic_summary if item.fields_json and item.fields_json.logic_summary else item.trigger_condition or item.price_or_indicator_range or "等待条件" }}</span>
+        <span>{{ item.fields_json.tomorrow_watch if item.fields_json and item.fields_json.tomorrow_watch else "" }}</span>
+        <em>{{ item.evidence_gap or "证据完整" }}</em>
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    <p class="empty">暂无做T建议。</p>
+    {% endif %}
+  </div>
+
+  <div class="panel">
+    <div class="panel-head">
+      <h2>风险缺口</h2>
+      <span>{{ data.loopholes|length }} 条</span>
+    </div>
+    {% if data.loopholes %}
+    <ul class="action-list">
+      {% for item in data.loopholes[:6] %}
+      <li>
+        <strong>{{ item.severity or "未分级" }}</strong>
+        <span>{{ item.loophole }}</span>
+        <em>{{ item.status }}</em>
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    <p class="empty">暂无未解决漏洞。</p>
+    {% endif %}
+  </div>
+</section>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,83 @@
+{% extends "base.html" %}
+{% block heading %}奇门任务运营{% endblock %}
+{% block content %}
+<section class="mode-hero">
+  <div>
+    <div class="eyebrow">Admin · qimen jobs</div>
+    <h2>奇门任务监控</h2>
+    <p>{{ jobs.boundary }}</p>
+    <p class="muted-line">本地任务监控支持查看、重试和取消；金融问题仍必须回到交易证据闸。</p>
+  </div>
+  <div class="chip-row">
+    <a href="/api/qimen/admin/jobs">jobs API</a>
+    <a href="/admin/qimen/billing{% if data.selected_date %}?date={{ data.selected_date }}{% endif %}">账单</a>
+    <a href="/admin/qimen/logs{% if data.selected_date %}?date={{ data.selected_date }}{% endif %}">日志</a>
+    <a href="/qimen{% if data.selected_date %}?date={{ data.selected_date }}{% endif %}">起局</a>
+  </div>
+</section>
+
+<section class="summary-band">
+  <div class="metric">
+    <span>任务总数</span>
+    <strong>{{ stats.jobs.total_jobs }}</strong>
+  </div>
+  <div class="metric">
+    <span>成功</span>
+    <strong>{{ stats.jobs.success_jobs }}</strong>
+  </div>
+  <div class="metric">
+    <span>失败</span>
+    <strong>{{ stats.jobs.failed_jobs }}</strong>
+  </div>
+  <div class="metric">
+    <span>成功率</span>
+    <strong>{{ stats.jobs.success_rate }}%</strong>
+  </div>
+</section>
+
+<section class="panel wide">
+  <div class="panel-head">
+    <h2>任务列表</h2>
+    <span>{{ jobs.total }}</span>
+  </div>
+  {% if jobs["items"] %}
+  <div class="table-scroll">
+    <table class="qimen-table">
+      <thead><tr><th>提交时间</th><th>用户</th><th>类型</th><th>目标</th><th>状态</th><th>模式</th><th>点数</th><th>重试</th><th>操作</th></tr></thead>
+      <tbody>
+        {% for item in jobs["items"] %}
+        <tr>
+          <td>{{ item.created_at }}</td>
+          <td>{{ item.username }}</td>
+          <td>{{ item.question_type or "-" }}</td>
+          <td>{{ item.question_goal or "-" }}</td>
+          <td>{{ item.status }}</td>
+          <td>{{ item.mode }}</td>
+          <td>{{ item.charge_points }}</td>
+          <td>{{ item.retry_count }}</td>
+          <td>
+            <a class="table-link" href="/qimen?session={{ item.session_id }}{% if data.selected_date %}&date={{ data.selected_date }}{% endif %}">详情</a>
+            {% if item.can_retry %}
+            <form method="post" action="/admin/qimen/jobs/{{ item.job_id }}/retry" class="inline-form">
+              {% if data.selected_date %}<input type="hidden" name="date" value="{{ data.selected_date }}">{% endif %}
+              <button type="submit">重试</button>
+            </form>
+            {% endif %}
+            {% if item.can_cancel %}
+            <form method="post" action="/admin/qimen/jobs/{{ item.job_id }}/cancel" class="inline-form">
+              {% if data.selected_date %}<input type="hidden" name="date" value="{{ data.selected_date }}">{% endif %}
+              <input type="hidden" name="reason" value="本地管理员取消">
+              <button type="submit">取消</button>
+            </form>
+            {% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="empty">还没有本地奇门任务。</p>
+  {% endif %}
+</section>
+{% endblock %}

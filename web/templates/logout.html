@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% block heading %}退出{% endblock %}
+{% block content %}
+<section class="mode-hero">
+  <div>
+    <div class="eyebrow">Logout · local single user</div>
+    <h2>本地退出</h2>
+    <p>{{ result.boundary }}</p>
+    <p class="muted-line">本地模式没有远端 session，退出只写入审计日志并返回可继续访问的只读入口。</p>
+  </div>
+  <div class="chip-row">
+    <a href="/api/verify-token">auth API</a>
+    <a href="/login{% if data.selected_date %}?date={{ data.selected_date }}{% endif %}">重新登录</a>
+    <a href="/verify-token{% if data.selected_date %}?date={{ data.selected_date }}{% endif %}">验证状态</a>
+  </div>
+</section>
+
+<section class="summary-band">
+  <div class="metric">
+    <span>退出状态</span>
+    <strong>{{ "success" if result.success else "failed" }}</strong>
+  </div>
+  <div class="metric">
+    <span>当前账号</span>
+    <strong>{{ auth.username }}</strong>
+  </div>
+  <div class="metric">
+    <span>模式</span>
+    <strong>{{ result.auth_mode }}</strong>
+  </div>
+  <div class="metric">
+    <span>远端会话</span>
+    <strong>none</strong>
+  </div>
+</section>
+
+<section class="panel wide">
+  <div class="panel-head">
+    <h2>下一步</h2>
+    <span>local</span>
+  </div>
+  <div class="operation-links">
+    <a href="/login{% if data.selected_date %}?date={{ data.selected_date }}{% endif %}">登录页</a>
+    <a href="/subscription-account-points{% if data.selected_date %}?date={{ data.selected_date }}{% endif %}">订阅账号</a>
+    <a href="/ai-matrix{% if data.selected_date %}?date={{ data.selected_date }}{% endif %}">AI矩阵</a>
+    <a href="/home{% if data.selected_date %}?date={{ data.selected_date }}{% endif %}">首页</a>
+  </div>
+</section>
+{% endblock %}
